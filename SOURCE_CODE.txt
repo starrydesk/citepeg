@@ -1,4 +1,4 @@
-CitePeg · 引锚 (v1.0.0) — Corresponding Source Notice (GNU AGPL-3.0)
+CitePeg · 引锚 (v1.0.1) — Corresponding Source Notice (GNU AGPL-3.0)
 =====================================================================
 
 This binary release of CitePeg · 引锚 is distributed under the GNU Affero
@@ -19,12 +19,12 @@ is published alongside this binary release at the SAME official locations, free
 of charge and without requiring a paid account:
 
   - Primary (GitHub Releases):
-    https://github.com/starrydesk/citepeg/releases/tag/v1.0.0
+    https://github.com/starrydesk/citepeg/releases/tag/v1.0.1
 
   - Mainland China Official Mirror (GitCode / AtomGit Releases):
     https://gitcode.com/starrydesk/citepeg/releases
 
-  - Git Source Repositories (tag: v1.0.0):
+  - Git Source Repositories (tag: v1.0.1):
     https://github.com/starrydesk/citepeg
     https://gitcode.com/starrydesk/citepeg
 
@@ -33,9 +33,9 @@ Release Source Archive Files & Verification
 ---------------------------------------------------------------------
 To respect platform per-file attachment limits (100 MB) and keep downloads
 reliable, the Corresponding Source is published as separate component archives
-attached to the same v1.0.0 release, together with SHA-256 checksums:
+attached to the same v1.0.1 release, together with SHA-256 checksums:
 
-  * CitePeg-v1.0.0-source.zip
+  * CitePeg-v1.0.1-source.zip
     CitePeg application source, lock files, CSL styles/locales, compliance
     documents, and licenses/ directory
   * pymupdf-1.28.2.tar.gz

@@ -1,10 +1,10 @@
-# 从源码构建与打包指南 / Building CitePeg from Source（v1.0.0）
+# 从源码构建与打包指南 / Building CitePeg from Source（v1.0.1）
 
-本文档说明如何在 Windows 10/11 (x64) 环境下，从完整对应源码复现 **CitePeg · 引锚 v1.0.0** 的开发运行环境与独立便携版构建（`CitePeg.exe` + `_internal/`）。
+本文档说明如何在 Windows 10/11 (x64) 环境下，从完整对应源码复现 **CitePeg · 引锚 v1.0.1** 的开发运行环境与独立便携版构建（`CitePeg.exe` + `_internal/`）。
 
 ---
 
-## 1. 构建环境要求（官方 v1.0.0 实测基线）
+## 1. 构建环境要求（官方 v1.0.1 实测基线）
 
 | 组件 | 官方构建版本 | 说明 |
 | :--- | :--- | :--- |
@@ -23,7 +23,7 @@
 | `scripts/build_portable.mjs` | 一键构建脚本：串联前端构建、PyInstaller 打包、合规文件拷贝与产物指标输出 |
 | `scripts/dev.mjs` | 本地前后端联调启动脚本 |
 | `backend/requirements.txt` | 后端 Python 依赖声明 |
-| `backend/requirements.lock.txt` | 后端精确锁定版本清单（随 v1.0.0 源码一并提供，便于精确复现） |
+| `backend/requirements.lock.txt` | 后端精确锁定版本清单（随 v1.0.1 源码一并提供，便于精确复现） |
 | `frontend/package.json` | 前端项目元信息与构建脚本 |
 | `frontend/package-lock.json` | 前端依赖精确锁文件（`lockfileVersion: 3`） |
 
@@ -82,7 +82,7 @@ node scripts/build_portable.mjs
 1. 调用 `npm.cmd run build` 生成最新 `frontend/dist`；
 2. 调用 `.\.venv\Scripts\python.exe -m PyInstaller CitePeg.spec --distpath dist --workpath build/work_<ts>` 生成单目录产物 `dist/CitePeg/`（包含主程序 `CitePeg.exe` 与 `_internal/` 运行时）；
 3. 确认随包合规文件（`LICENSE`、`NOTICE`、`SOURCE_CODE.txt`、`THIRD_PARTY_NOTICES.md`、`TRADEMARKS.md` 及 `licenses/`）完整进入发布目录；
-4. 输出构建指标至 `dist/portable_v1_build_metrics.json`，并在启用归档步骤时生成目标便携包 `CitePeg-v1.0.0-windows-x64-portable.zip`。
+4. 输出构建指标至 `dist/portable_v1_build_metrics.json`，并在启用归档步骤时生成目标便携包 `CitePeg-v1.0.1-windows-x64-portable.zip`。
 
 ---
 

@@ -465,7 +465,7 @@ async function runPortableSmoke() {
   const pdfFixtureDir = path.join(smokeBase, '测试 PDF 样本')
 
   console.log('======================================================================')
-  console.log('CitePeg · 引锚 v1.0.0 — 正式便携包中文空格路径全链路加固冒烟验收')
+  console.log('CitePeg · 引锚 v1.0.1 — 正式便携包中文空格路径全链路加固冒烟验收')
   console.log('======================================================================')
 
   const pkgMetrics = collectFolderMetrics(SOURCE_PORTABLE_DIR)
@@ -524,7 +524,7 @@ async function runPortableSmoke() {
       `/api/health 返回的中文空格 data_dir 编码不一致: ${instance1.healthJson.data_dir}`,
     )
     assert.ok(
-      instance1.indexHtml.includes('CitePeg · 引锚 v1.0.0 — 本地优先学术论文工作台'),
+      instance1.indexHtml.includes('CitePeg · 引锚 v1.0.1 — 本地优先学术论文工作台'),
       '静态首页 HTML 中文标题解析异常',
     )
 

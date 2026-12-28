@@ -1,7 +1,7 @@
 /**
- * CitePeg · 引锚 v1.0.0 — 单目录便携包一键构建与体积基线采集脚本
+ * CitePeg · 引锚 v1.0.1 — 单目录便携包一键构建与体积基线采集脚本
  *
- * 目标便携包文件名：CitePeg-v1.0.0-windows-x64-portable.zip
+ * 目标便携包文件名：CitePeg-v1.0.1-windows-x64-portable.zip
  * 运行命令（严格遵守无 .ps1 红线）：
  *   node scripts/build_portable.mjs
  *
@@ -11,7 +11,7 @@
  *  3. 调用 `.venv\Scripts\python.exe -m PyInstaller CitePeg.spec` 构建 `--onedir` 正式便携包；
  *  4. 将根目录合规文件（`LICENSE`、`NOTICE`、`SOURCE_CODE.txt`、`THIRD_PARTY_NOTICES.md`、`TRADEMARKS.md` 及 `licenses/`）
  *     拷贝至 `dist/CitePeg/` 根目录；
- *  5. 打包生成 `dist/CitePeg-v1.0.0-windows-x64-portable.zip`（解压后顶层为 `CitePeg/`）；
+ *  5. 打包生成 `dist/CitePeg-v1.0.1-windows-x64-portable.zip`（解压后顶层为 `CitePeg/`）；
  *  6. 扫描 `dist/CitePeg` 统计便携包总体积（MB）、文件总数、目录总数、zip 体积与主要组件体积分布，
  *     并将基线指标写入 `dist/portable_v1_build_metrics.json`。
  */
@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const FRONTEND_DIR = path.join(ROOT_DIR, 'frontend')
 const PYTHON_EXE = path.join(ROOT_DIR, '.venv', 'Scripts', 'python.exe')
-const APP_VERSION = 'v1.0.0'
+const APP_VERSION = 'v1.0.1'
 const PORTABLE_ZIP_NAME = `CitePeg-${APP_VERSION}-windows-x64-portable.zip`
 const SPEC_PATH = path.join(ROOT_DIR, 'CitePeg.spec')
 const DIST_ROOT = path.join(ROOT_DIR, 'dist')
@@ -108,7 +108,7 @@ function collectDirectoryStats(rootDir) {
 function main() {
   const buildStart = performance.now()
   console.log('======================================================================')
-  console.log('CitePeg · 引锚 v1.0.0 — 正式便携包（PyInstaller --onedir）构建')
+  console.log('CitePeg · 引锚 v1.0.1 — 正式便携包（PyInstaller --onedir）构建')
   console.log('======================================================================')
 
   if (!fs.existsSync(PYTHON_EXE)) {
@@ -179,7 +179,7 @@ function main() {
   }
   fs.cpSync(srcLicensesDir, dstLicensesDir, { recursive: true })
 
-  // 3. 打包生成 dist/CitePeg-v1.0.0-windows-x64-portable.zip（解压后顶层为 CitePeg/）
+  // 3. 打包生成 dist/CitePeg-v1.0.1-windows-x64-portable.zip（解压后顶层为 CitePeg/）
   const portableZipPath = path.join(DIST_ROOT, PORTABLE_ZIP_NAME)
   console.log(`\n[4/5] 正在打包便携压缩包: ${portableZipPath} ...`)
   const zipScript = [

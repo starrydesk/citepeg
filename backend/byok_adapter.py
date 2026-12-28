@@ -312,6 +312,92 @@ class ByokSecurityPolicyError(ByokError):
     """违反 URL 协议限制、内嵌凭据、密钥绑定或重定向防护策略。"""
 
 
+def format_upstream_http_error_message(
+    status_code: int,
+    raw_body: str,
+    *,
+    api_key: Optional[str] = None,
+) -> str:
+    """
+    从上游非 2xx HTTP 响应体中安全提取并脱敏关键错误信息。
+    优先解析 JSON 中的 error.code、error.message、code、message；
+    若非合法 JSON，则截取前 200 字符纯文本。
+    """
+    base = f"模型服务返回错误状态 (HTTP {status_code})"
+    err_code = ""
+    err_msg = ""
+
+    stripped = (raw_body or "").strip()
+    if stripped:
+        parsed: Any = None
+        try:
+            parsed = json.loads(stripped)
+        except (json.JSONDecodeError, TypeError, ValueError):
+            parsed = None
+
+        if isinstance(parsed, dict):
+            err_obj = parsed.get("error")
+            if isinstance(err_obj, dict):
+                raw_code = err_obj.get("code")
+                raw_msg = err_obj.get("message")
+                if raw_code is not None and str(raw_code).strip():
+                    err_code = str(raw_code).strip()
+                if raw_msg is not None and str(raw_msg).strip():
+                    err_msg = str(raw_msg).strip()
+            if not err_code:
+                raw_code = parsed.get("code")
+                if raw_code is not None and str(raw_code).strip():
+                    err_code = str(raw_code).strip()
+            if not err_msg:
+                raw_msg = parsed.get("message")
+                if raw_msg is not None and str(raw_msg).strip():
+                    err_msg = str(raw_msg).strip()
+                elif isinstance(err_obj, str) and err_obj.strip():
+                    err_msg = err_obj.strip()
+        else:
+            err_msg = stripped[:200]
+
+    extra_secrets: tuple[Optional[str], ...] = (api_key,) if api_key else ()
+    clean_code = (
+        redact_sensitive_text(" ".join(err_code.split()), extra_secrets=extra_secrets)[:80]
+        if err_code
+        else ""
+    )
+    clean_msg = (
+        redact_sensitive_text(" ".join(err_msg.split()), extra_secrets=extra_secrets)[:300]
+        if err_msg
+        else ""
+    )
+
+    if clean_code and clean_msg:
+        result = f"{base} [{clean_code}]: {clean_msg}"
+    elif clean_code:
+        result = f"{base} [{clean_code}]"
+    elif clean_msg:
+        result = f"{base}: {clean_msg}"
+    else:
+        result = base
+
+    # 针对 ModelNotOpen 或常见 404 模型未找到错误附加简短排查提示
+    lower_code = clean_code.lower()
+    lower_msg = clean_msg.lower()
+    is_model_not_open = (
+        "modelnotopen" in lower_code
+        or "model_not_found" in lower_code
+        or (
+            status_code == 404
+            and any(
+                kw in lower_msg
+                for kw in ("modelnotopen", "model not found", "does not exist", "not open")
+            )
+        )
+    )
+    if is_model_not_open:
+        result = f"{result}\n请检查控制台是否已开通该模型或 Endpoint ID 是否正确。"
+
+    return result
+
+
 class ByokUpstreamError(ByokError):
     """上游模型服务连接失败、超时、重定向拦截或返回非 2xx HTTP 状态码。"""
 
@@ -982,7 +1068,11 @@ class ByokHttpClientAdapter:
         if resp.status_code >= 400:
             raise ByokUpstreamError(
                 code=f"upstream_http_{resp.status_code}",
-                message=f"模型服务返回错误状态 (HTTP {resp.status_code})",
+                message=format_upstream_http_error_message(
+                    resp.status_code,
+                    resp.text,
+                    api_key=api_key,
+                ),
                 status_code=502 if resp.status_code >= 500 else resp.status_code,
             )
 
@@ -1135,9 +1225,15 @@ class ByokHttpClientAdapter:
                     )
 
                 if resp.status_code >= 400:
+                    raw_err_bytes = await resp.aread()
+                    raw_err_text = raw_err_bytes.decode("utf-8", errors="replace")
                     raise ByokUpstreamError(
                         code=f"upstream_http_{resp.status_code}",
-                        message=f"模型服务返回错误状态 (HTTP {resp.status_code})",
+                        message=format_upstream_http_error_message(
+                            resp.status_code,
+                            raw_err_text,
+                            api_key=creds.api_key,
+                        ),
                         status_code=502 if resp.status_code >= 500 else resp.status_code,
                     )
 

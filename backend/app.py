@@ -540,7 +540,7 @@ def create_app(
 
     app = FastAPI(
         title="CitePeg Local Backend",
-        version="1.0.0",
+        version="1.0.1",
         docs_url=None,
         redoc_url=None,
         lifespan=_lifespan,
