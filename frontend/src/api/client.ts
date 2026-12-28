@@ -189,6 +189,9 @@ export interface AiTaskSnapshotDto {
   draft_text_sha256?: string
   insufficient_evidence: boolean
   missing_evidence_guidance: string | null
+  max_overlap_ratio?: number
+  max_contiguous_chars?: number
+  overlap_warning?: string | null
   evidences: AiEvidenceDto[]
   adopted?: boolean
   dismissed?: boolean
@@ -208,6 +211,7 @@ export interface AiGenerateRequestDto {
   retrieval_query?: string | null
   pref_id?: string | null
   top_k_evidences?: number
+  multi_section_outline?: string[]
   enable_query_expansion?: boolean
   expander_provider?: ExpanderProviderDto
   timeout_ms?: number
@@ -530,6 +534,19 @@ export const apiClient = {
       },
     ),
 
+  updateReference: (
+    projectId: string,
+    prefId: string,
+    body: Omit<ProjectReferenceItem, 'pref_id' | 'pdf_doc'>,
+  ) =>
+    apiFetch<{ reference: ProjectReferenceItem; project_revision: number }>(
+      `/api/projects/${projectId}/references/${prefId}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      },
+    ),
+
   uploadReferencePdf: (projectId: string, prefId: string, file: File) => {
     const form = new FormData()
     form.append('file', file)
@@ -717,6 +734,7 @@ export const apiClient = {
     body: {
       expected_project_revision: number
       csl_style: CitationStyleId
+      section_ids?: string[]
       citation_clusters: Record<string, RenderedRun[]>
       bibliography: RenderedBibliographyItem[]
     },

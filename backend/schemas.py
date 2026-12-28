@@ -40,13 +40,16 @@ class ReferenceCreateOrUpdate(BaseModel):
     ref_type: str = "article-journal"
     title: str = Field(..., min_length=1)
     authors: list[AuthorItem] = Field(default_factory=list)
+    editors: list[AuthorItem] = Field(default_factory=list)
     year: Optional[int] = Field(default=None, ge=1000, le=9999)
+    edition: str = ""
     container_title: str = ""
     volume: str = ""
     issue: str = ""
     pages: str = ""
     publisher: str = ""
     publisher_place: str = ""
+    isbn: str = ""
     doi: str = ""
     url: str = ""
     language: Literal["zh-CN", "en-US"] = "zh-CN"
@@ -72,13 +75,16 @@ class ReferenceOut(BaseModel):
     ref_type: str
     title: str
     authors: list[AuthorItem]
+    editors: list[AuthorItem] = Field(default_factory=list)
     year: Optional[int] = None
+    edition: str = ""
     container_title: str
     volume: str
     issue: str
     pages: str
     publisher: str
     publisher_place: str
+    isbn: str = ""
     doi: str
     url: str
     language: str
@@ -326,7 +332,8 @@ class AiGenerateRequest(BaseModel):
     use_local_evidence: bool = True
     retrieval_query: Optional[str] = Field(default=None, max_length=512)
     pref_id: Optional[str] = Field(default=None, max_length=64)
-    top_k_evidences: int = Field(default=5, ge=1, le=12)
+    top_k_evidences: int = Field(default=8, ge=1, le=24)
+    multi_section_outline: list[str] = Field(default_factory=list, max_length=8)
     enable_query_expansion: bool = False
     expander_provider: ExpanderProviderId = "byok"
     timeout_ms: float = Field(default=30000.0, ge=200.0, le=120000.0)
@@ -351,6 +358,9 @@ class AiTaskSnapshotOut(BaseModel):
     draft_text_sha256: str = ""
     insufficient_evidence: bool = False
     missing_evidence_guidance: Optional[str] = None
+    max_overlap_ratio: float = 0.0
+    max_contiguous_chars: int = 0
+    overlap_warning: Optional[str] = None
     evidences: list[AiEvidenceOut] = Field(default_factory=list)
     adopted: bool = False
     dismissed: bool = False
@@ -413,6 +423,8 @@ class BibliographyEntryInput(BaseModel):
 class DocxExportRequest(BaseModel):
     expected_project_revision: int = Field(..., ge=1)
     csl_style: CslStyleId = "gb7714-2025"
+    # 可选：仅导出指定章节 ID 列表；留空则导出当前项目全部章节
+    section_ids: Optional[list[str]] = None
     # key 为引用簇内 occ_id 以 "+" 连接（单条引用即 occ_id 本身，连续紧邻多条为 "occ1+occ2"）
     citation_clusters: dict[str, list[RenderedRunInput]] = Field(default_factory=dict)
     bibliography: list[BibliographyEntryInput] = Field(default_factory=list)

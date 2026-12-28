@@ -144,6 +144,32 @@ class DatabaseManager:
         Base.metadata.create_all(self.engine)
 
         with self.immediate_session() as session:
+            # v1.1.0 幂等列迁移：兼容已有 v1.0.x SQLite 数据库，安全补充书目元数据扩展列
+            for tbl_name in ("global_references", "references"):
+                existing_cols = {
+                    str(row[1])
+                    for row in session.execute(text(f'PRAGMA table_info("{tbl_name}");')).fetchall()
+                }
+                if existing_cols:
+                    if "editors_json" not in existing_cols:
+                        session.execute(
+                            text(
+                                f'ALTER TABLE "{tbl_name}" ADD COLUMN editors_json TEXT NOT NULL DEFAULT \'[]\';'
+                            )
+                        )
+                    if "edition" not in existing_cols:
+                        session.execute(
+                            text(
+                                f'ALTER TABLE "{tbl_name}" ADD COLUMN edition VARCHAR(64) NOT NULL DEFAULT \'\';'
+                            )
+                        )
+                    if "isbn" not in existing_cols:
+                        session.execute(
+                            text(
+                                f'ALTER TABLE "{tbl_name}" ADD COLUMN isbn VARCHAR(64) NOT NULL DEFAULT \'\';'
+                            )
+                        )
+
             # 初始化 SQLite FTS5 本地全文检索虚表（unicode61 tokenchars '-/.' 完整保留 GB/T、7714-2025 等复合学术标识）
             session.execute(
                 text(

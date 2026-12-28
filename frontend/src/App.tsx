@@ -57,13 +57,40 @@ export function App() {
 
   // 新增文献折叠面板状态
   const [showAddRef, setShowAddRef] = useState<boolean>(false)
+  const [newRefType, setNewRefType] = useState<string>('article-journal')
   const [newRefTitle, setNewRefTitle] = useState<string>('')
   const [newRefAuthorFamily, setNewRefAuthorFamily] = useState<string>('')
   const [newRefAuthorGiven, setNewRefAuthorGiven] = useState<string>('')
   const [newRefPinyinFamily, setNewRefPinyinFamily] = useState<string>('')
+  const [newRefEditorsText, setNewRefEditorsText] = useState<string>('')
   const [newRefYear, setNewRefYear] = useState<string>('2025')
+  const [newRefEdition, setNewRefEdition] = useState<string>('')
   const [newRefJournal, setNewRefJournal] = useState<string>('')
+  const [newRefPublisher, setNewRefPublisher] = useState<string>('')
+  const [newRefPublisherPlace, setNewRefPublisherPlace] = useState<string>('')
+  const [newRefIsbn, setNewRefIsbn] = useState<string>('')
   const [newRefLang, setNewRefLang] = useState<'zh-CN' | 'en-US'>('zh-CN')
+
+  // v1.1.0 可编辑文献元数据弹窗状态
+  const [editingRefId, setEditingRefId] = useState<string>('')
+  const [editRefType, setEditRefType] = useState<string>('article-journal')
+  const [editRefTitle, setEditRefTitle] = useState<string>('')
+  const [editRefAuthorsText, setEditRefAuthorsText] = useState<string>('')
+  const [editRefEditorsText, setEditRefEditorsText] = useState<string>('')
+  const [editRefYear, setEditRefYear] = useState<string>('')
+  const [editRefEdition, setEditRefEdition] = useState<string>('')
+  const [editRefJournal, setEditRefJournal] = useState<string>('')
+  const [editRefVolume, setEditRefVolume] = useState<string>('')
+  const [editRefIssue, setEditRefIssue] = useState<string>('')
+  const [editRefPages, setEditRefPages] = useState<string>('')
+  const [editRefPublisher, setEditRefPublisher] = useState<string>('')
+  const [editRefPublisherPlace, setEditRefPublisherPlace] = useState<string>('')
+  const [editRefIsbn, setEditRefIsbn] = useState<string>('')
+  const [editRefDoi, setEditRefDoi] = useState<string>('')
+  const [editRefLang, setEditRefLang] = useState<'zh-CN' | 'en-US'>('zh-CN')
+
+  // v1.1.0 DOCX 导出范围隔离（整项目 / 仅当前章节）
+  const [exportScope, setExportScope] = useState<'project' | 'section'>('project')
 
   // Milestone 2: PDF 上传/导入与双页码校正弹窗状态
   const [uploadTargetPrefId, setUploadTargetPrefId] = useState<string>('')
@@ -106,6 +133,8 @@ export function App() {
   )
   const [aiUseLocalEvidence, setAiUseLocalEvidence] = useState<boolean>(true)
   const [aiRetrievalQuery, setAiRetrievalQuery] = useState<string>('')
+  const [aiTopKEvidences, setAiTopKEvidences] = useState<number>(8)
+  const [aiOutlineText, setAiOutlineText] = useState<string>('')
   const [aiEnableExpansion, setAiEnableExpansion] = useState<boolean>(false)
   const [aiDraft, setAiDraft] = useState<AiTaskSnapshotDto | null>(null)
   const [aiStreaming, setAiStreaming] = useState<boolean>(false)
@@ -738,13 +767,106 @@ export function App() {
     }
   }
 
+  const parsePeopleText = (raw: string, lang: 'zh-CN' | 'en-US') =>
+    raw
+      .split(/[,，;；、]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((name) => {
+        if (lang === 'zh-CN' && /^[\u4e00-\u9fa5]{2,4}$/.test(name)) {
+          return { family: name.slice(0, 1), given: name.slice(1), literal: '' }
+        }
+        const parts = name.split(/\s+/)
+        if (parts.length >= 2) {
+          return { family: parts[parts.length - 1], given: parts.slice(0, -1).join(' '), literal: '' }
+        }
+        return { family: '', given: '', literal: name }
+      })
+
+  const formatRefTypeBadge = (refType?: string) => {
+    const t = (refType || 'article-journal').toLowerCase()
+    if (t === 'book' || t === 'chapter') return '[M]'
+    if (t === 'thesis') return '[D]'
+    if (t === 'paper-conference') return '[C]'
+    if (t === 'report') return '[R]'
+    if (t === 'standard') return '[S]'
+    return '[J]'
+  }
+
+  const handleOpenEditRefModal = (prefId: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    const target = project?.references.find((r) => r.pref_id === prefId)
+    if (!target) return
+    const formatPeople = (list?: Array<{ family: string; given: string; literal?: string }>) =>
+      (list ?? [])
+        .map((p) => (p.literal ? p.literal : target.language.startsWith('zh') ? `${p.family}${p.given}` : `${p.given} ${p.family}`.trim()))
+        .filter(Boolean)
+        .join('，')
+    setEditingRefId(target.pref_id)
+    setEditRefType(target.ref_type || 'article-journal')
+    setEditRefTitle(target.title)
+    setEditRefAuthorsText(formatPeople(target.authors))
+    setEditRefEditorsText(formatPeople(target.editors))
+    setEditRefYear(target.year != null ? String(target.year) : '')
+    setEditRefEdition(target.edition ?? '')
+    setEditRefJournal(target.container_title ?? '')
+    setEditRefVolume(target.volume ?? '')
+    setEditRefIssue(target.issue ?? '')
+    setEditRefPages(target.pages ?? '')
+    setEditRefPublisher(target.publisher ?? '')
+    setEditRefPublisherPlace(target.publisher_place ?? '')
+    setEditRefIsbn(target.isbn ?? '')
+    setEditRefDoi(target.doi ?? '')
+    setEditRefLang(target.language === 'en-US' ? 'en-US' : 'zh-CN')
+  }
+
+  const handleSaveEditedReference = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!project || !editingRefId || !editRefTitle.trim()) return
+    const origRef = project.references.find((r) => r.pref_id === editingRefId)
+    try {
+      setBusy(true)
+      const parsedYear = editRefYear.trim() ? Number.parseInt(editRefYear.trim(), 10) : null
+      const res = await apiClient.updateReference(project.project_id, editingRefId, {
+        ref_type: editRefType,
+        title: editRefTitle.trim(),
+        authors: parsePeopleText(editRefAuthorsText, editRefLang),
+        editors: parsePeopleText(editRefEditorsText, editRefLang),
+        year: parsedYear != null && Number.isFinite(parsedYear) ? parsedYear : null,
+        edition: editRefEdition.trim(),
+        container_title: editRefJournal.trim(),
+        volume: editRefVolume.trim(),
+        issue: editRefIssue.trim(),
+        pages: editRefPages.trim(),
+        publisher: editRefPublisher.trim(),
+        publisher_place: editRefPublisherPlace.trim(),
+        isbn: editRefIsbn.trim(),
+        doi: editRefDoi.trim(),
+        url: origRef?.url ?? '',
+        language: editRefLang,
+        page_offset: origRef?.page_offset ?? null,
+      })
+      await refreshProjectKeepEditorDraft(project.project_id)
+      setEditingRefId('')
+      setStatusMsg({
+        type: 'ok',
+        text: `已更新文献元数据 ${formatRefTypeBadge(res.reference.ref_type)}（project_revision = v${res.project_revision}）`,
+      })
+    } catch (err) {
+      setStatusMsg({ type: 'error', text: err instanceof Error ? err.message : '更新文献元数据失败' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const handleAddReference = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!project || !newRefTitle.trim()) return
     try {
       setBusy(true)
+      const isBook = newRefType === 'book' || newRefType === 'chapter'
       const created = await apiClient.createReference(project.project_id, {
-        ref_type: 'article-journal',
+        ref_type: newRefType,
         title: newRefTitle.trim(),
         authors: newRefAuthorFamily.trim()
           ? [
@@ -755,8 +877,13 @@ export function App() {
               },
             ]
           : [],
+        editors: newRefEditorsText.trim() ? parsePeopleText(newRefEditorsText, newRefLang) : [],
         year: Number.parseInt(newRefYear, 10) || 2025,
-        container_title: newRefJournal.trim() || '学术期刊',
+        edition: newRefEdition.trim(),
+        container_title: isBook ? '' : newRefJournal.trim(),
+        publisher: isBook ? newRefPublisher.trim() || newRefJournal.trim() : newRefPublisher.trim(),
+        publisher_place: newRefPublisherPlace.trim(),
+        isbn: newRefIsbn.trim(),
         language: newRefLang,
       })
       const refreshed = await refreshProjectKeepEditorDraft(project.project_id)
@@ -765,11 +892,16 @@ export function App() {
       setNewRefAuthorFamily('')
       setNewRefAuthorGiven('')
       setNewRefPinyinFamily('')
+      setNewRefEditorsText('')
+      setNewRefEdition('')
       setNewRefJournal('')
+      setNewRefPublisher('')
+      setNewRefPublisherPlace('')
+      setNewRefIsbn('')
       setShowAddRef(false)
       setStatusMsg({
         type: 'ok',
-        text: `已添加文献（project_revision = v${refreshed.project_revision}）`,
+        text: `已添加文献 ${formatRefTypeBadge(created.reference.ref_type)}（project_revision = v${refreshed.project_revision}）`,
       })
     } catch (err) {
       setStatusMsg({ type: 'error', text: err instanceof Error ? err.message : '添加文献失败' })
@@ -1056,7 +1188,12 @@ export function App() {
           use_local_evidence: aiUseLocalEvidence,
           retrieval_query: aiRetrievalQuery.trim() || null,
           pref_id: searchScopePrefId || null,
-          top_k_evidences: 5,
+          top_k_evidences: aiTopKEvidences,
+          multi_section_outline: aiOutlineText
+            .split(/\r?\n/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .slice(0, 8),
           enable_query_expansion: aiEnableExpansion,
           expander_provider: expanderProvider,
           timeout_ms: 45000,
@@ -1217,28 +1354,47 @@ export function App() {
     try {
       setBusy(true)
       const style = (targetProject.csl_style as CitationStyleId) || 'gb7714-2025'
+      const scopedSections =
+        exportScope === 'section' && activeSectionId
+          ? targetProject.sections.filter((s) => s.section_id === activeSectionId)
+          : targetProject.sections
+      const scopedMarkdown = scopedSections.map((s) => s.content)
       const freshCitations = renderProjectCitations({
         style,
-        sectionsMarkdown: targetProject.sections.map((s) => s.content),
+        sectionsMarkdown: scopedMarkdown,
         references: targetProject.references,
         locators: targetProject.locators,
       })
 
+      // 严格按导出范围内实际引用的 pref_id 过滤参考文献
+      const projectPrefSet = new Set(targetProject.references.map((r) => r.pref_id))
+      const citedPrefSet = new Set<string>()
+      for (const md of scopedMarkdown) {
+        for (const m of md.matchAll(citeMarkerRegex())) {
+          if (projectPrefSet.has(m[1])) citedPrefSet.add(m[1])
+        }
+      }
+      const strictBibliography = freshCitations.bibliography.filter(
+        (b) => b.pref_id && citedPrefSet.has(b.pref_id),
+      )
+
       const res = await apiClient.exportDocx(targetProject.project_id, {
         expected_project_revision: targetProject.project_revision,
         csl_style: style,
+        section_ids: exportScope === 'section' && activeSectionId ? [activeSectionId] : undefined,
         citation_clusters: freshCitations.exportClusters,
-        bibliography: freshCitations.bibliography,
+        bibliography: strictBibliography,
       })
 
       setExportResult(res)
+      const scopeTag = exportScope === 'section' ? '_section' : ''
       await apiClient.downloadExportBlob(
         res.download_url,
-        `${targetProject.title}_rev${res.project_revision}.docx`,
+        `${targetProject.title}${scopeTag}_rev${res.project_revision}.docx`,
       )
       setStatusMsg({
         type: 'ok',
-        text: `DOCX 导出成功（校验 project_revision = v${res.project_revision} 通过）`,
+        text: `DOCX 导出成功（${exportScope === 'section' ? '仅当前章节' : '整项目'} · 引用 ${strictBibliography.length} 篇 · project_revision = v${res.project_revision}）`,
       })
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
@@ -1286,7 +1442,7 @@ export function App() {
       <header className="pp-topbar">
         <div className="pp-brand">
           <span className="pp-logo">CitePeg · 引锚</span>
-          <span className="pp-badge-version">v1.0.1</span>
+          <span className="pp-badge-version">v1.1.0</span>
         </div>
 
         <div className="pp-project-bar">
@@ -1445,9 +1601,30 @@ export function App() {
 
             {showAddRef && (
               <form className="pp-add-ref-form" onSubmit={(e) => void handleAddReference(e)}>
+                <div className="pp-form-row">
+                  <select
+                    value={newRefType}
+                    onChange={(e) => setNewRefType(e.target.value)}
+                    aria-label="文献类型"
+                  >
+                    <option value="article-journal">期刊论文 [J]</option>
+                    <option value="book">图书/教材 [M]</option>
+                    <option value="thesis">学位论文 [D]</option>
+                    <option value="paper-conference">会议论文 [C]</option>
+                    <option value="report">报告 [R]</option>
+                    <option value="standard">标准 [S]</option>
+                  </select>
+                  <select
+                    value={newRefLang}
+                    onChange={(e) => setNewRefLang(e.target.value as 'zh-CN' | 'en-US')}
+                  >
+                    <option value="zh-CN">中文 (zh-CN)</option>
+                    <option value="en-US">英文 (en-US)</option>
+                  </select>
+                </div>
                 <input
                   type="text"
-                  placeholder="文献题名（必填）"
+                  placeholder="文献题名 / 书名（必填）"
                   value={newRefTitle}
                   onChange={(e) => setNewRefTitle(e.target.value)}
                   required
@@ -1469,7 +1646,7 @@ export function App() {
                 <div className="pp-form-row">
                   <input
                     type="text"
-                    placeholder="多音字拼音姓覆写 (可选, 如 Shan)"
+                    placeholder="多音字拼音姓覆写 (可选)"
                     value={newRefPinyinFamily}
                     onChange={(e) => setNewRefPinyinFamily(e.target.value)}
                   />
@@ -1480,21 +1657,51 @@ export function App() {
                     onChange={(e) => setNewRefYear(e.target.value)}
                   />
                 </div>
-                <div className="pp-form-row">
+                {newRefType === 'book' ? (
+                  <>
+                    <div className="pp-form-row">
+                      <input
+                        type="text"
+                        placeholder="主编（多人用逗号分隔）"
+                        value={newRefEditorsText}
+                        onChange={(e) => setNewRefEditorsText(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        placeholder="版次 (如: 9版)"
+                        value={newRefEdition}
+                        onChange={(e) => setNewRefEdition(e.target.value)}
+                      />
+                    </div>
+                    <div className="pp-form-row">
+                      <input
+                        type="text"
+                        placeholder="出版地 (如: 北京)"
+                        value={newRefPublisherPlace}
+                        onChange={(e) => setNewRefPublisherPlace(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        placeholder="出版社"
+                        value={newRefPublisher}
+                        onChange={(e) => setNewRefPublisher(e.target.value)}
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="ISBN (可选)"
+                      value={newRefIsbn}
+                      onChange={(e) => setNewRefIsbn(e.target.value)}
+                    />
+                  </>
+                ) : (
                   <input
                     type="text"
-                    placeholder="期刊/出版社"
+                    placeholder="期刊名称 / 会议 / 出版社"
                     value={newRefJournal}
                     onChange={(e) => setNewRefJournal(e.target.value)}
                   />
-                  <select
-                    value={newRefLang}
-                    onChange={(e) => setNewRefLang(e.target.value as 'zh-CN' | 'en-US')}
-                  >
-                    <option value="zh-CN">中文 (zh-CN)</option>
-                    <option value="en-US">英文 (en-US)</option>
-                  </select>
-                </div>
+                )}
                 <button type="submit" className="pp-btn pp-btn-primary" disabled={busy}>
                   确认入库
                 </button>
@@ -1520,10 +1727,16 @@ export function App() {
                     className={ref.pref_id === selectedPrefId ? 'selected' : ''}
                     onClick={() => setSelectedPrefId(ref.pref_id)}
                   >
-                    <div className="pp-ref-title">{ref.title}</div>
+                    <div className="pp-ref-title">
+                      <span className="pp-ref-id-tag" style={{ marginRight: 4 }}>
+                        {formatRefTypeBadge(ref.ref_type)}
+                      </span>
+                      {ref.title}
+                    </div>
                     <div className="pp-ref-meta">
                       <span>{authorStr}</span>
                       <span>· {ref.year ?? 'n.d.'}</span>
+                      {ref.edition && <span>· {ref.edition}</span>}
                       <span className="pp-ref-id-tag">{ref.pref_id}</span>
                     </div>
 
@@ -1558,6 +1771,14 @@ export function App() {
                           onClick={(e) => handleTriggerBindPdf(ref.pref_id, e)}
                         >
                           {pdfDoc ? '重传 PDF' : '绑定 PDF'}
+                        </button>
+                        <button
+                          type="button"
+                          className="pp-btn pp-btn-tiny pp-btn-tiny-outline"
+                          disabled={busy}
+                          onClick={(e) => handleOpenEditRefModal(ref.pref_id, e)}
+                        >
+                          编辑元数据
                         </button>
                         <button
                           type="button"
@@ -2115,7 +2336,27 @@ export function App() {
                         className="pp-ai-query-input"
                         value={aiRetrievalQuery}
                         onChange={(e) => setAiRetrievalQuery(e.target.value)}
-                        placeholder="可选：指定检索证据关键词（留空自动根据指令与选区检索）"
+                        placeholder="可选：指定检索证据关键词（留空自动提取核心词）"
+                      />
+                      <div className="pp-form-row" style={{ marginTop: 4 }}>
+                        <select
+                          value={aiTopKEvidences}
+                          onChange={(e) => setAiTopKEvidences(Number.parseInt(e.target.value, 10) || 8)}
+                          aria-label="证据切片上限"
+                        >
+                          <option value={5}>最多 5 条切片</option>
+                          <option value={8}>最多 8 条切片</option>
+                          <option value={12}>最多 12 条切片</option>
+                          <option value={16}>最多 16 条切片（综述）</option>
+                        </select>
+                      </div>
+                      <textarea
+                        rows={2}
+                        className="pp-ai-query-input"
+                        style={{ marginTop: 4 }}
+                        value={aiOutlineText}
+                        onChange={(e) => setAiOutlineText(e.target.value)}
+                        placeholder="可选：综述多小节分轮检索（每行一个小节标题，最多 8 个）"
                       />
                       <label className="pp-switch-row pp-switch-sub">
                         <input
@@ -2187,20 +2428,30 @@ export function App() {
                     </div>
                   )}
 
+                  {aiDraft.overlap_warning && !aiDraft.insufficient_evidence && (
+                    <div className="pp-insufficient-guidance" role="status">
+                      <strong>局部重合度 / 查重风险提示</strong>
+                      <p>{aiDraft.overlap_warning}</p>
+                    </div>
+                  )}
+
                   {aiDraft.insufficient_evidence && (
                     <div className="pp-insufficient-guidance" role="status">
-                      <strong>证据不足 · 已安全拦截引用生成</strong>
+                      <strong>本地文献证据不足（非 API Key / 网络故障）· 已拦截引用生成</strong>
                       <p>
                         {aiDraft.missing_evidence_guidance ||
-                          '当前项目文献库缺少支撑该论点的实证文献，建议补充相关研究方向的论文后再生成带引用的正文。'}
+                          '当前项目文献库缺少支撑该论点的实证文献。建议导入相关论文/教材 PDF，或在上方「检索证据关键词」手动填入 2～4 个核心术语后重试。'}
                       </p>
                     </div>
                   )}
 
                   {aiDraft.status === 'failed' && aiDraft.error_detail && (
                     <div className="pp-draft-error-box" role="alert">
-                      <strong>生成中断：</strong>
+                      <strong>模型配置 / API Key / 网络请求失败（非证据不足）：</strong>
                       <span>{aiDraft.error_detail}</span>
+                      <div style={{ marginTop: 4, fontSize: 11, opacity: 0.9 }}>
+                        请点击右上角「AI 模型设置 (BYOK)」检查 Base URL、模型 ID/Endpoint 是否已开通、API Key 是否正确以及网络连接/代理设置。
+                      </div>
                     </div>
                   )}
 
@@ -2341,8 +2592,19 @@ export function App() {
 
               <section className="pp-panel pp-panel-grow">
                 <h3>导出学术 DOCX（含 WPS 修复）</h3>
+                <div className="pp-field">
+                  <label htmlFor="export-scope-select">导出范围（严格隔离参考文献）：</label>
+                  <select
+                    id="export-scope-select"
+                    value={exportScope}
+                    onChange={(e) => setExportScope(e.target.value as 'project' | 'section')}
+                  >
+                    <option value="project">整项目（仅含项目内实际被引用的文献）</option>
+                    <option value="section">仅当前章节（仅含本章节实际被引用的文献）</option>
+                  </select>
+                </div>
                 <p className="pp-hint">
-                  前端提交预渲染引文片段 + 参考文献 + <code>project_revision</code>，后端强校验版本一致后生成含显式三线表边框的 Word 文档与结构化报告。
+                  前端提交预渲染引文片段 + 严格过滤后的参考文献 + <code>project_revision</code>，后端强校验版本与引用范围后生成含显式三线表边框的 Word 文档与结构化报告。
                 </p>
                 <button
                   type="button"
@@ -2662,6 +2924,195 @@ export function App() {
         </div>
       )}
 
+      {/* v1.1.0 可编辑文献元数据卡弹窗 */}
+      {editingRefId && (
+        <div className="pp-modal-backdrop" onClick={() => setEditingRefId('')}>
+          <div className="pp-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="pp-modal-header">
+              <div>
+                <h3>编辑文献元数据卡</h3>
+                <p className="pp-hint">
+                  可修正文献类型（如将误判为 <code>[J]</code> 的教材改为图书 <code>[M]</code>），并补全主编、版次、出版地、出版社、ISBN 等字段。
+                </p>
+              </div>
+              <button
+                type="button"
+                className="pp-btn pp-btn-secondary pp-btn-sm"
+                onClick={() => setEditingRefId('')}
+              >
+                关闭
+              </button>
+            </div>
+            <form className="pp-byok-form" onSubmit={(e) => void handleSaveEditedReference(e)}>
+              <div className="pp-form-row">
+                <div className="pp-field">
+                  <label>文献类型</label>
+                  <select value={editRefType} onChange={(e) => setEditRefType(e.target.value)}>
+                    <option value="article-journal">期刊论文 [J]</option>
+                    <option value="book">图书/教材 [M]</option>
+                    <option value="chapter">图书析出文献 [M]</option>
+                    <option value="thesis">学位论文 [D]</option>
+                    <option value="paper-conference">会议论文 [C]</option>
+                    <option value="report">报告 [R]</option>
+                    <option value="standard">标准 [S]</option>
+                    <option value="webpage">电子文献 [EB/OL]</option>
+                  </select>
+                </div>
+                <div className="pp-field">
+                  <label>语言</label>
+                  <select
+                    value={editRefLang}
+                    onChange={(e) => setEditRefLang(e.target.value as 'zh-CN' | 'en-US')}
+                  >
+                    <option value="zh-CN">中文 (zh-CN)</option>
+                    <option value="en-US">英文 (en-US)</option>
+                  </select>
+                </div>
+              </div>
+              <div className="pp-field">
+                <label>题名 / 书名</label>
+                <input
+                  type="text"
+                  value={editRefTitle}
+                  onChange={(e) => setEditRefTitle(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="pp-form-row">
+                <div className="pp-field">
+                  <label>作者（多人逗号分隔）</label>
+                  <input
+                    type="text"
+                    value={editRefAuthorsText}
+                    onChange={(e) => setEditRefAuthorsText(e.target.value)}
+                    placeholder="如：张三，李四"
+                  />
+                </div>
+                <div className="pp-field">
+                  <label>主编 / 编者（多人逗号分隔）</label>
+                  <input
+                    type="text"
+                    value={editRefEditorsText}
+                    onChange={(e) => setEditRefEditorsText(e.target.value)}
+                    placeholder="教材/编著主编"
+                  />
+                </div>
+              </div>
+              <div className="pp-form-row">
+                <div className="pp-field">
+                  <label>出版年份</label>
+                  <input
+                    type="number"
+                    value={editRefYear}
+                    onChange={(e) => setEditRefYear(e.target.value)}
+                    placeholder="如：2023"
+                  />
+                </div>
+                <div className="pp-field">
+                  <label>版次</label>
+                  <input
+                    type="text"
+                    value={editRefEdition}
+                    onChange={(e) => setEditRefEdition(e.target.value)}
+                    placeholder="如：9版 / 2nd ed."
+                  />
+                </div>
+              </div>
+              <div className="pp-form-row">
+                <div className="pp-field">
+                  <label>出版地</label>
+                  <input
+                    type="text"
+                    value={editRefPublisherPlace}
+                    onChange={(e) => setEditRefPublisherPlace(e.target.value)}
+                    placeholder="如：北京"
+                  />
+                </div>
+                <div className="pp-field">
+                  <label>出版社</label>
+                  <input
+                    type="text"
+                    value={editRefPublisher}
+                    onChange={(e) => setEditRefPublisher(e.target.value)}
+                    placeholder="如：人民卫生出版社"
+                  />
+                </div>
+              </div>
+              <div className="pp-form-row">
+                <div className="pp-field">
+                  <label>期刊/会议名</label>
+                  <input
+                    type="text"
+                    value={editRefJournal}
+                    onChange={(e) => setEditRefJournal(e.target.value)}
+                  />
+                </div>
+                <div className="pp-field">
+                  <label>卷 / 期 / 页码</label>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <input
+                      type="text"
+                      value={editRefVolume}
+                      onChange={(e) => setEditRefVolume(e.target.value)}
+                      placeholder="卷"
+                    />
+                    <input
+                      type="text"
+                      value={editRefIssue}
+                      onChange={(e) => setEditRefIssue(e.target.value)}
+                      placeholder="期"
+                    />
+                    <input
+                      type="text"
+                      value={editRefPages}
+                      onChange={(e) => setEditRefPages(e.target.value)}
+                      placeholder="页码"
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="pp-form-row">
+                <div className="pp-field">
+                  <label>ISBN</label>
+                  <input
+                    type="text"
+                    value={editRefIsbn}
+                    onChange={(e) => setEditRefIsbn(e.target.value)}
+                    placeholder="978-7-..."
+                  />
+                </div>
+                <div className="pp-field">
+                  <label>DOI</label>
+                  <input
+                    type="text"
+                    value={editRefDoi}
+                    onChange={(e) => setEditRefDoi(e.target.value)}
+                    placeholder="10.xxxx/..."
+                  />
+                </div>
+              </div>
+              <div className="pp-byok-actions">
+                <span className="pp-muted" style={{ fontSize: 12 }}>
+                  文献 ID: <code>{editingRefId}</code>
+                </span>
+                <div className="pp-inline-actions">
+                  <button
+                    type="button"
+                    className="pp-btn pp-btn-secondary"
+                    onClick={() => setEditingRefId('')}
+                  >
+                    取消
+                  </button>
+                  <button type="submit" className="pp-btn pp-btn-primary" disabled={busy}>
+                    保存元数据
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* 关于 / 开源许可弹窗 */}
       {showAboutModal && (
         <div
@@ -2679,7 +3130,7 @@ export function App() {
               <div>
                 <h3 id="about-modal-title">关于 / 开源许可</h3>
                 <p className="pp-hint">
-                  <strong>CitePeg · 引锚</strong> · <code>v1.0.1</code>
+                  <strong>CitePeg · 引锚</strong> · <code>v1.1.0</code>
                 </p>
               </div>
               <button
@@ -2694,7 +3145,7 @@ export function App() {
             <div className="pp-about-body">
               <div className="pp-about-kv">
                 <span className="pp-about-label">软件名称</span>
-                <span>CitePeg · 引锚 · v1.0.1</span>
+                <span>CitePeg · 引锚 · v1.1.0</span>
               </div>
               <div className="pp-about-kv">
                 <span className="pp-about-label">版权与协议</span>

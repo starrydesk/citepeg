@@ -314,17 +314,210 @@ def evaluate_insufficient_evidence_output(
     return True, clean_body, clean_draft_display
 
 
-def _build_default_missing_guidance(retrieval_tier: str, topic_hint: str) -> str:
+# 常见写作指令套话，在自动构造检索词（用户留空 retrieval_query）时剥离，避免稀释 IDF 覆盖率误触发 WEAK 拒答
+_PROMPT_BOILERPLATE_RE = re.compile(
+    r"(请结合项目文献证据|请结合本地文献|请根据提供的文献|请根据上述文献|请结合文献|"
+    r"撰写或润色当前学术段落|撰写|润色|改写|扩写|总结|综述|说明需补充哪类文献|"
+    r"若证据支持请标注对应证据引用|若证据不足请说明需补充哪类文献|标注引用|带引用|"
+    r"不要使用多余寒暄|用学术语言|学术化|段落|当前|内容|以下|关于|方面|研究一下|一下)"
+)
+
+
+def derive_auto_retrieval_query(prompt: str, selected_text: str) -> str:
+    """当用户未手动填写检索词时，从指令和选区提取精简核心词，避免长套话稀释 IDF 覆盖率。"""
+    cleaned_prompt = _PROMPT_BOILERPLATE_RE.sub(" ", prompt or "")
+    cleaned_prompt = re.sub(r"[，。；：、！？,.!?;:（）()\[\]【】\"'“”‘’]+", " ", cleaned_prompt)
+    cleaned_prompt = re.sub(r"\s+", " ", cleaned_prompt).strip()
+
+    cleaned_sel = re.sub(r"\[@(?:ref|ev):[^\]]+\]", " ", selected_text or "")
+    cleaned_sel = re.sub(r"\s+", " ", cleaned_sel).strip()[:120]
+
+    if cleaned_prompt and cleaned_sel:
+        return f"{cleaned_prompt} {cleaned_sel}"[:240].strip()
+    if cleaned_prompt:
+        return cleaned_prompt[:240].strip()
+    if cleaned_sel:
+        return cleaned_sel[:240].strip()
+    return (prompt or "").strip()[:120]
+
+
+def _build_default_missing_guidance(
+    retrieval_tier: str,
+    topic_hint: str,
+    *,
+    query_was_auto_derived: bool = False,
+) -> str:
     short_topic = re.sub(r"\s+", " ", (topic_hint or "当前论点")).strip()[:42]
     if retrieval_tier == "NONE":
+        hint_q = (
+            "（提示：您留空了「检索证据关键词」，系统自动提取的关键词未命中切片；可在输入框手动填写 2～4 个核心术语重试。）"
+            if query_was_auto_derived
+            else "（请确认左侧文献库已导入并解析包含该主题的 PDF。）"
+        )
         return (
-            f"当前项目文献库未检索到与「{short_topic}」相关的文献切片。"
-            "建议先在左侧文献库导入该研究方向的实证论文、综述或技术标准 PDF 后再触发带引用的学术写作。"
+            f"当前项目文献库未检索到与「{short_topic}」相关的文献切片（这并非 API Key 或网络故障）。"
+            f"建议先导入该研究方向的论文/教材 PDF，或缩短并精炼检索词后重试。{hint_q}"
+        )
+    if query_was_auto_derived:
+        return (
+            f"当前检索词为留空后自动提取（命中分级：{retrieval_tier}），长指令可能稀释了关键词匹配度导致候选片段不足以支撑「{short_topic}」。"
+            "这并非 API Key 或网络故障：建议在「检索证据关键词」手动输入 2～4 个核心术语后再生成，或补充直接论述该主题的文献。"
         )
     return (
-        f"当前检索到的候选片段（分级：{retrieval_tier}）不足以直接支撑「{short_topic}」的核心论断。"
-        "建议补充包含该主题直接实验数据、方法定义或权威结论方向的文献。"
+        f"当前本地文献检索到的候选片段（分级：{retrieval_tier}）不足以直接支撑「{short_topic}」的核心论断（这并非 API Key 或网络故障）。"
+        "建议补充包含该主题直接实验数据、方法定义或权威结论方向的文献，或调整检索关键词。"
     )
+
+
+# P1: 常见 AI 元话语开场/结尾/注释行拦截正则（仅在非证据不足模式下剥离）
+_META_OPENING_LINE_RE = re.compile(
+    r"^\s*(?:好的|当然|没问题|明白了|收到|下面|以下|根据您提供|基于您提供|结合您提供|作为(?:一个)?\s*AI|"
+    r"我已(?:为您)?|这里(?:是|为)|以下是(?:为您)?(?:撰写|改写|润色|整理|生成))"
+    r"[^。\n]{0,80}(?:[:：。！!]\s*)$"
+)
+_META_CLOSING_LINE_RE = re.compile(
+    r"^\s*(?:如需|如果您?(?:需要|希望|还有)|希望(?:以上|这[段篇])|说明[:：]|注[:：]|备注[:：]|【(?:说明|备注|提示|注)】)"
+    r"[^\n]{0,160}$"
+)
+_META_INLINE_PREFIX_RE = re.compile(
+    r"^\s*(?:以下是(?:为您)?(?:撰写|改写|润色|整理|生成)的(?:学术)?(?:段落|内容|正文|版本)?[:：]\s*|"
+    r"改写后(?:的(?:段落|内容|正文))?[:：]\s*|"
+    r"润色后(?:的(?:段落|内容|正文))?[:：]\s*|"
+    r"好的[，,。！!]?\s*)"
+)
+
+
+def strip_meta_discourse(text: str) -> tuple[str, list[str]]:
+    """
+    P1: 剥离混入正文草稿的 AI 元话语（寒暄开场、改写说明、结尾客套等），保留学术正文与引用标记。
+    返回 (清洗后正文, 被剥离的元话语片段列表)。
+    """
+    if not text or not text.strip():
+        return text, []
+
+    removed: list[str] = []
+    lines = text.splitlines()
+
+    # 1. 剥离首部独立元话语行
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and _META_OPENING_LINE_RE.match(lines[0]):
+        removed.append(lines.pop(0).strip())
+        while lines and not lines[0].strip():
+            lines.pop(0)
+
+    # 2. 剥离首行行内元话语前缀
+    if lines:
+        m_pre = _META_INLINE_PREFIX_RE.match(lines[0])
+        if m_pre:
+            removed.append(m_pre.group(0).strip())
+            lines[0] = lines[0][m_pre.end() :].lstrip()
+
+    # 3. 剥离尾部独立元话语/备注行
+    while lines and not lines[-1].strip():
+        lines.pop()
+    while lines and _META_CLOSING_LINE_RE.match(lines[-1]):
+        removed.append(lines.pop().strip())
+        while lines and not lines[-1].strip():
+            lines.pop()
+
+    cleaned = "\n".join(lines).strip()
+    # 安全兜底：若整段都被误删为空，则保留原文不破坏用户输出
+    if not cleaned:
+        return text, []
+    return cleaned, removed
+
+
+def compute_overlap_metrics(
+    draft_text: str,
+    evidences: list[Any],
+    *,
+    ngram_size: int = 8,
+    high_ratio_threshold: float = 0.25,
+    high_contiguous_threshold: int = 13,
+) -> dict[str, Any]:
+    """
+    P1: 计算草稿与候选证据切片的局部 n-gram 重合率与最长连续重合字数，提示潜在逐字搬用/查重风险。
+    """
+    def _normalize_for_overlap(s: str) -> str:
+        s = ANY_MARKER_RE.sub("", s or "")
+        s = re.sub(r"[\s，。；：、！？,.!?;:（）()\[\]【】\"'“”‘’—\-·]+", "", s)
+        return s.lower()
+
+    norm_draft = _normalize_for_overlap(draft_text)
+    if len(norm_draft) < ngram_size or not evidences:
+        return {
+            "max_overlap_ratio": 0.0,
+            "max_contiguous_chars": 0,
+            "flagged_ev_id": None,
+            "overlap_warning": None,
+        }
+
+    draft_ngrams = {
+        norm_draft[i : i + ngram_size]
+        for i in range(len(norm_draft) - ngram_size + 1)
+    }
+    max_ratio = 0.0
+    max_contig = 0
+    flagged_ev_id: Optional[str] = None
+
+    for ev in evidences:
+        snippet = getattr(ev, "quote_snippet", None)
+        if snippet is None and isinstance(ev, dict):
+            snippet = ev.get("quote_snippet", "")
+        ev_id = getattr(ev, "ev_id", None)
+        if ev_id is None and isinstance(ev, dict):
+            ev_id = ev.get("ev_id")
+        norm_ev = _normalize_for_overlap(str(snippet or ""))
+        if len(norm_ev) < ngram_size:
+            continue
+
+        ev_ngrams = {
+            norm_ev[i : i + ngram_size]
+            for i in range(len(norm_ev) - ngram_size + 1)
+        }
+        hit_count = len(draft_ngrams & ev_ngrams)
+        ratio = hit_count / max(len(draft_ngrams), 1)
+
+        # 快速最长连续重合估算（从匹配的 ngram 出发向右延伸）
+        contig = 0
+        for i in range(len(norm_draft) - ngram_size + 1):
+            sub = norm_draft[i : i + ngram_size]
+            if sub in ev_ngrams:
+                pos = norm_ev.find(sub)
+                while pos != -1:
+                    k = ngram_size
+                    while (
+                        i + k < len(norm_draft)
+                        and pos + k < len(norm_ev)
+                        and norm_draft[i + k] == norm_ev[pos + k]
+                    ):
+                        k += 1
+                    if k > contig:
+                        contig = k
+                    pos = norm_ev.find(sub, pos + 1)
+
+        if ratio > max_ratio or contig > max_contig:
+            if ratio > max_ratio:
+                max_ratio = ratio
+            if contig > max_contig:
+                max_contig = contig
+            flagged_ev_id = str(ev_id) if ev_id else flagged_ev_id
+
+    warning: Optional[str] = None
+    if max_contig >= high_contiguous_threshold or max_ratio >= high_ratio_threshold:
+        ev_label = f" [{flagged_ev_id}]" if flagged_ev_id else ""
+        warning = (
+            f"查重风险提示：与候选文献{ev_label}存在连续 {max_contig} 字重合"
+            f"（局部 {ngram_size}-gram 重合率 {max_ratio * 100:.1f}%），建议进一步用自己语言重组改写。"
+        )
+
+    return {
+        "max_overlap_ratio": round(max_ratio, 4),
+        "max_contiguous_chars": int(max_contig),
+        "flagged_ev_id": flagged_ev_id if warning else None,
+        "overlap_warning": warning,
+    }
 
 
 def build_grounded_writing_messages(
@@ -342,13 +535,15 @@ def build_grounded_writing_messages(
         "1. 仔细核对下方提供的本地候选文献证据（包含 STRONG 强匹配与 WEAK 可能匹配片段）是否能够真实支撑用户的写作论点或指令。",
         "2. 若候选证据足以支撑论点：直接输出学术正文 Markdown（不要包裹代码块或多余寒暄），并在引用某条候选证据的论断末尾严格使用 `[@ev:E001]` 格式标注（仅允许使用候选列表中真实存在的证据 ID，如 `[@ev:E001]`、`[@ev:E002]`；绝不编造不存在的证据 ID 或 `[@ref:...]`）。",
         "3. 若用户写作指令需要文献证据支撑，但候选证据为空（NONE）或现有候选证据均与论点无关/不足以支撑论断：请必须以 `【证据不足】` 开头，严禁输出任何 `[@ev:...]` 或伪造引用，并用 1～3 句话友好提示当前文献库缺失哪类关键证据、建议补充什么研究方向的学术文献。",
+        "4. 严禁输出任何元话语（如“好的”、“以下是改写内容：”、“说明：”、“注：”或“如需进一步修改请告知”），仅输出可直接插入论文的正文。",
+        "5. 原创改写约束：严格禁止连续 13 字及以上逐字照搬文献切片原文；必须综合多个片段，使用自己的学术表达重组句式与术语衔接（除标准专有名词/法规条文/公式数值外）。",
     ]
     if orig_refs:
         system_lines.append(
-            f"4. 原选区中已包含正式引用标记：{', '.join(orig_refs)}。若你是在润色或改写原选区，必须原样且按唯一计数保留这些既有 `[@ref:...]` 标记，不得遗漏、篡改或重复复制同一个 `#occ_id`。"
+            f"6. 原选区中已包含正式引用标记：{', '.join(orig_refs)}。若你是在润色或改写原选区，必须原样且按唯一计数保留这些既有 `[@ref:...]` 标记，不得遗漏、篡改或重复复制同一个 `#occ_id`。"
         )
     else:
-        system_lines.append("4. 严禁自行生成任何形如 `[@ref:...]` 的标记。")
+        system_lines.append("6. 严禁自行生成任何形如 `[@ref:...]` 的标记。")
 
     ev_lines: list[str] = []
     if not evidences:
@@ -475,6 +670,7 @@ class AiWritingCoordinator:
                 "retrieval_query": (req.retrieval_query or "").strip(),
                 "pref_id": req.pref_id,
                 "top_k_evidences": req.top_k_evidences,
+                "multi_section_outline": [s.strip() for s in req.multi_section_outline if s.strip()],
                 "enable_query_expansion": req.enable_query_expansion,
                 "expander_provider": req.expander_provider,
             },
@@ -524,13 +720,44 @@ class AiWritingCoordinator:
             retrieval_tier: RetrievalTierId = "NONE"
             search_hits: list[SearchHitOut] = []
             if req.use_local_evidence:
+                outline_topics = [
+                    s.strip() for s in (req.multi_section_outline or []) if s and s.strip()
+                ]
                 raw_q = (req.retrieval_query or "").strip()
                 if not raw_q:
-                    raw_q = req.prompt.strip()
-                    if req.anchor.selected_text.strip():
-                        raw_q = f"{req.prompt.strip()} {req.anchor.selected_text.strip()[:120]}"
+                    raw_q = derive_auto_retrieval_query(req.prompt, req.anchor.selected_text)
                 effective_query = raw_q[:512]
-                if effective_query:
+
+                if outline_topics:
+                    # P2: 多小节分轮检索（按每个小节独立召回并全局去重，突破单次 5 条切片限制）
+                    per_sec_k = max(3, min(8, (req.top_k_evidences + len(outline_topics) - 1) // len(outline_topics) + 2))
+                    merged_hits: list[SearchHitOut] = []
+                    seen_chunks: set[str] = set()
+                    best_tier: RetrievalTierId = "NONE"
+                    for topic in outline_topics:
+                        sec_q = f"{topic} {raw_q}".strip()[:256] if raw_q and raw_q not in topic else topic[:256]
+                        sec_resp = await self.retriever.search_project(
+                            project_id=project_id,
+                            query=sec_q,
+                            top_k=per_sec_k,
+                            pref_id=req.pref_id,
+                            enable_query_expansion=req.enable_query_expansion,
+                            expander_provider=req.expander_provider,
+                            timeout_ms=2000.0,
+                            coordinator=self.expansion_coordinator,
+                        )
+                        if sec_resp.retrieval_tier == "STRONG":
+                            best_tier = "STRONG"
+                        elif sec_resp.retrieval_tier == "WEAK" and best_tier == "NONE":
+                            best_tier = "WEAK"
+                        for h in sec_resp.hits:
+                            if h.chunk_id not in seen_chunks:
+                                seen_chunks.add(h.chunk_id)
+                                merged_hits.append(h)
+                    retrieval_tier = best_tier
+                    search_hits = merged_hits[: req.top_k_evidences]
+                    effective_query = " | ".join(outline_topics)[:512]
+                elif effective_query:
                     srch_resp = await self.retriever.search_project(
                         project_id=project_id,
                         query=effective_query,
@@ -872,6 +1099,8 @@ class AiWritingCoordinator:
                 if insuff:
                     final_text = cleaned_display
                     effective_reason = "insufficient_evidence"
+                else:
+                    final_text, _stripped_meta = strip_meta_discourse(final_text)
 
             runtime.status = status
             runtime.terminal_reason = effective_reason
@@ -1095,6 +1324,16 @@ class AiWritingCoordinator:
             live_seq = rt.seq
             live_status = rt.status
 
+        overlap = (
+            compute_overlap_metrics(live_draft, ev_rows)
+            if (not row.insufficient_evidence and live_draft and ev_rows)
+            else {
+                "max_overlap_ratio": 0.0,
+                "max_contiguous_chars": 0,
+                "overlap_warning": None,
+            }
+        )
+
         return AiTaskSnapshotOut(
             task_id=row.task_id,
             project_id=row.project_id,
@@ -1114,6 +1353,9 @@ class AiWritingCoordinator:
             draft_text_sha256=hashlib.sha256(live_draft.encode("utf-8")).hexdigest(),
             insufficient_evidence=bool(row.insufficient_evidence),
             missing_evidence_guidance=row.missing_evidence_guidance,
+            max_overlap_ratio=float(overlap["max_overlap_ratio"]),
+            max_contiguous_chars=int(overlap["max_contiguous_chars"]),
+            overlap_warning=overlap["overlap_warning"],
             evidences=[
                 AiEvidenceOut(
                     ev_id=e.ev_id,

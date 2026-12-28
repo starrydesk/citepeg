@@ -119,6 +119,118 @@ def _apply_list_hanging_indent(paragraph, depth: int) -> None:
                 del ind.attrib[qn(char_attr)]
 
 
+def _split_gb_superscript_runs(runs: list[RenderedRunInput]) -> list[RenderedRunInput]:
+    """规范拆分 GB/T 7714 上标引用簇（如 `[4]3` 拆为 `[4]` 与 `3` 两个独立上标 run，避免 WPS/Word 渲染粘连）。"""
+    out: list[RenderedRunInput] = []
+    for item in runs:
+        if item.superscript and re.fullmatch(r"\[\d+(?:[-–,]\d+)*\]\d+(?:[-–]\d+)?", item.text.strip()):
+            m = re.match(r"^(\[[^\]]+\])(.+)$", item.text.strip())
+            if m:
+                out.append(RenderedRunInput(text=m.group(1), superscript=True))
+                out.append(RenderedRunInput(text=m.group(2), superscript=True))
+                continue
+        out.append(item)
+    return out
+
+
+def _apply_superscript_xml(run) -> None:
+    """显式写入 Word/WPS 通用 <w:vertAlign w:val=\"superscript\"/> 角标属性。"""
+    run.font.superscript = True
+    r_pr = run._r.get_or_add_rPr()
+    existing = r_pr.find(qn("w:vertAlign"))
+    if existing is not None:
+        r_pr.remove(existing)
+    vert = OxmlElement("w:vertAlign")
+    vert.set(qn("w:val"), "superscript")
+    r_pr.append(vert)
+
+
+# P2: 常见 LaTeX -> Unicode 学术数学符号映射（零外部依赖，兼容 Word/WPS 原生 OMML <m:oMath>）
+_LATEX_SYMBOL_MAP: dict[str, str] = {
+    r"\alpha": "α", r"\beta": "β", r"\gamma": "γ", r"\delta": "δ",
+    r"\epsilon": "ε", r"\varepsilon": "ε", r"\theta": "θ", r"\lambda": "λ",
+    r"\mu": "μ", r"\nu": "ν", r"\pi": "π", r"\rho": "ρ", r"\sigma": "σ",
+    r"\tau": "τ", r"\phi": "φ", r"\chi": "χ", r"\psi": "ψ", r"\omega": "ω",
+    r"\Delta": "Δ", r"\Sigma": "Σ", r"\Omega": "Ω", r"\Theta": "Θ",
+    r"\le": "≤", r"\leq": "≤", r"\ge": "≥", r"\geq": "≥",
+    r"\neq": "≠", r"\ne": "≠", r"\approx": "≈", r"\equiv": "≡",
+    r"\pm": "±", r"\mp": "∓", r"\times": "×", r"\div": "÷", r"\cdot": "·",
+    r"\sum": "∑", r"\prod": "∏", r"\int": "∫", r"\infty": "∞",
+    r"\in": "∈", r"\notin": "∉", r"\subset": "⊂", r"\subseteq": "⊆",
+    r"\cup": "∪", r"\cap": "∩", r"\forall": "∀", r"\exists": "∃",
+    r"\rightarrow": "→", r"\to": "→", r"\leftarrow": "←", r"\Rightarrow": "⇒",
+    r"\leftrightarrow": "↔", r"\partial": "∂", r"\nabla": "∇", r"\sqrt": "√",
+    r"\max": "max", r"\min": "min", r"\log": "log", r"\ln": "ln",
+    r"\exp": "exp", r"\sin": "sin", r"\cos": "cos", r"\tan": "tan",
+    r"\lim": "lim", r"\arg": "arg",
+}
+
+_SUBSCRIPT_MAP = str.maketrans("0123456789+-=()aeijklmnoprstuvx", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ")
+_SUPERSCRIPT_MAP = str.maketrans("0123456789+-=()in", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁱⁿ")
+
+_OMML_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+
+
+def convert_latex_to_unicode_math(raw_expr: str) -> tuple[str, bool]:
+    """
+    将常见行内/块级 LaTeX 数学表达式转换为 Word/WPS 可读 Unicode 数学文本。
+    返回 (converted_text, fully_converted)。若仍残留未知 LaTeX 宏则标记 fully_converted=False。
+    """
+    s = (raw_expr or "").strip()
+    if s.startswith("$$") and s.endswith("$$") and len(s) >= 4:
+        s = s[2:-2].strip()
+    elif s.startswith("$") and s.endswith("$") and len(s) >= 2:
+        s = s[1:-1].strip()
+
+    # 处理 \mathrm{...}, \text{...}, \mathbf{...}
+    for _ in range(4):
+        s_next = re.sub(r"\\(?:mathrm|text|mathbf|mathit|operatorname)\{([^{}]+)\}", r"\1", s)
+        if s_next == s:
+            break
+        s = s_next
+
+    # 处理 \frac{a}{b} -> (a)/(b)
+    for _ in range(4):
+        s_next = re.sub(r"\\frac\{([^{}]+)\}\{([^{}]+)\}", r"(\1)/(\2)", s)
+        if s_next == s:
+            break
+        s = s_next
+
+    # 处理常见符号（按长度降序防止 \le 截断 \leq）
+    for cmd in sorted(_LATEX_SYMBOL_MAP.keys(), key=len, reverse=True):
+        s = re.sub(re.escape(cmd) + r"(?![A-Za-z])", _LATEX_SYMBOL_MAP[cmd], s)
+
+    # 处理简单上下标 _{...} / ^{...} 与单字符 _x / ^x
+    s = re.sub(r"_\{([0-9+\-=()aeijklmnoprstuvx]+)\}", lambda m: m.group(1).translate(_SUBSCRIPT_MAP), s)
+    s = re.sub(r"\^\{([0-9+\-=()in]+)\}", lambda m: m.group(1).translate(_SUPERSCRIPT_MAP), s)
+    s = re.sub(r"_([0-9aeijklmnoprstuvx])(?![A-Za-z0-9])", lambda m: m.group(1).translate(_SUBSCRIPT_MAP), s)
+    s = re.sub(r"\^([0-9in])(?![A-Za-z0-9])", lambda m: m.group(1).translate(_SUPERSCRIPT_MAP), s)
+
+    # 清理剩余常见空白命令 \, \; \! \quad
+    s = re.sub(r"\\(?:,|;|!|quad|qquad|\s)", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+
+    has_unknown_macro = bool(re.search(r"\\[A-Za-z]+", s))
+    return s, (not has_unknown_macro)
+
+
+def append_omml_math(paragraph, unicode_math: str, *, display: bool = False) -> None:
+    """向段落写入 Word / WPS 通用的原生 OOXML <m:oMath> 公式节点。"""
+    from lxml import etree
+
+    o_math = etree.Element(f"{{{_OMML_NS}}}oMath")
+    m_r = etree.SubElement(o_math, f"{{{_OMML_NS}}}r")
+    m_t = etree.SubElement(m_r, f"{{{_OMML_NS}}}t")
+    m_t.text = unicode_math
+
+    if display:
+        o_math_para = etree.Element(f"{{{_OMML_NS}}}oMathPara")
+        o_math_para.append(o_math)
+        paragraph._p.append(o_math_para)
+    else:
+        paragraph._p.append(o_math)
+
+
 class AcademicDocxBuilder:
     def __init__(
         self,
@@ -282,15 +394,29 @@ class AcademicDocxBuilder:
         raw = tok.content.strip()
         if raw.startswith("$$") and raw.endswith("$$") and len(raw) >= 4:
             expr = raw[2:-2].strip()
-            self.doc.add_paragraph(f"$$ {expr.replace(chr(10), ' ')} $$", style="LaTeX源码")
-            self.notes.append({"section": self.current_section_title, "line": line, "latex_block": expr})
-            self.record_issue(
-                "info",
-                "latex_block",
-                line,
-                "kept_source",
-                "块级 LaTeX 公式保留等宽灰底源码（V1.0 不转 OMML）",
-            )
+            uni_math, ok = convert_latex_to_unicode_math(expr)
+            if ok and uni_math:
+                p = self.doc.add_paragraph(style="Normal")
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                append_omml_math(p, uni_math, display=True)
+                self.notes.append({"section": self.current_section_title, "line": line, "latex_block": expr, "omml_text": uni_math})
+                self.record_issue(
+                    "info",
+                    "latex_block",
+                    line,
+                    "converted_omml",
+                    f"块级公式已转换为原生 OMML 数学对象（{uni_math}）",
+                )
+            else:
+                self.doc.add_paragraph(f"$$ {expr.replace(chr(10), ' ')} $$", style="LaTeX源码")
+                self.notes.append({"section": self.current_section_title, "line": line, "latex_block": expr})
+                self.record_issue(
+                    "info",
+                    "latex_block",
+                    line,
+                    "kept_source",
+                    "块级 LaTeX 公式含复杂宏，已安全降级保留等宽灰底源码",
+                )
             return
 
         if list_stack:
@@ -396,10 +522,10 @@ class AcademicDocxBuilder:
                 if runs:
                     combined_label = "".join(r.text for r in runs)
                     self.citations_rendered.append(combined_label)
-                    for r_item in runs:
+                    for r_item in _split_gb_superscript_runs(runs):
                         r = par.add_run(r_item.text)
                         if r_item.superscript:
-                            r.font.superscript = True
+                            _apply_superscript_xml(r)
                         if bold:
                             r.bold = True
                         if italic:
@@ -410,10 +536,10 @@ class AcademicDocxBuilder:
                     if len(occ_ids) > 1 and all(oid in self.citation_clusters for oid in occ_ids):
                         fallback_found = True
                         for oid in occ_ids:
-                            for r_item in self.citation_clusters[oid]:
+                            for r_item in _split_gb_superscript_runs(self.citation_clusters[oid]):
                                 r = par.add_run(r_item.text)
                                 if r_item.superscript:
-                                    r.font.superscript = True
+                                    _apply_superscript_xml(r)
                             self.citations_rendered.append(
                                 "".join(x.text for x in self.citation_clusters[oid])
                             )
@@ -427,15 +553,27 @@ class AcademicDocxBuilder:
                         )
                         self._append_styled_run(par, token_str, bold, italic)
             elif token_str.startswith("$"):
-                par.add_run(token_str, style="LaTeX行内")
-                self.notes.append({"section": self.current_section_title, "line": line, "latex_inline": token_str})
-                self.record_issue(
-                    "info",
-                    "latex_inline",
-                    line,
-                    "kept_source",
-                    f"行内公式 {token_str} 保留等宽灰底源码（V1.0 不转 OMML）",
-                )
+                uni_math, ok = convert_latex_to_unicode_math(token_str)
+                if ok and uni_math:
+                    append_omml_math(par, uni_math, display=False)
+                    self.notes.append({"section": self.current_section_title, "line": line, "latex_inline": token_str, "omml_text": uni_math})
+                    self.record_issue(
+                        "info",
+                        "latex_inline",
+                        line,
+                        "converted_omml",
+                        f"行内公式 {token_str} 已转换为原生 OMML（{uni_math}）",
+                    )
+                else:
+                    par.add_run(token_str, style="LaTeX行内")
+                    self.notes.append({"section": self.current_section_title, "line": line, "latex_inline": token_str})
+                    self.record_issue(
+                        "info",
+                        "latex_inline",
+                        line,
+                        "kept_source",
+                        f"行内公式 {token_str} 含复杂宏，已安全降级保留等宽灰底源码",
+                    )
             elif token_str.startswith("[^"):
                 fn_id = token_str[2:-1]
                 self._append_styled_run(par, f"[脚注:{fn_id}]", bold, italic)
@@ -525,7 +663,7 @@ def export_project_to_docx(
         "notes": builder.notes
         + [
             {
-                "latex_policy": "V1.0 导出 DOCX 时 LaTeX 公式保留等宽灰底原始源码，不强转 OMML。",
+                "latex_policy": "v1.1.0 默认将常见行内/块级 LaTeX 公式转换为 Word/WPS 原生 OMML (<m:oMath>) 对象；含复杂未知宏时安全降级保留等宽灰底源码。",
                 "wps_compat": "已启用三线表表头单元格显式底边框 XML、四向字体显式声明与列表悬挂缩进修复。",
             }
         ],

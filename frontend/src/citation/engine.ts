@@ -137,15 +137,20 @@ function toCslJsonItem(ref: ProjectReferenceItem, style: CitationStyleId): Recor
     language: ref.language || 'zh-CN',
     author: (ref.authors || []).map((a) => adaptAuthorForCsl(a, style)),
   }
+  if (ref.editors && ref.editors.length > 0) {
+    item.editor = ref.editors.map((e) => adaptAuthorForCsl(e, style))
+  }
   if (ref.year) {
     item.issued = { 'date-parts': [[ref.year]] }
   }
+  if (ref.edition) item.edition = ref.edition
   if (ref.container_title) item['container-title'] = ref.container_title
   if (ref.volume) item.volume = ref.volume
   if (ref.issue) item.issue = ref.issue
   if (ref.pages) item.page = ref.pages
   if (ref.publisher) item.publisher = ref.publisher
   if (ref.publisher_place) item['publisher-place'] = ref.publisher_place
+  if (ref.isbn) item.ISBN = ref.isbn
   if (ref.doi) item.DOI = ref.doi
   if (ref.url) item.URL = ref.url
   return item
@@ -327,9 +332,21 @@ export function createCitationBlackbox(deps: {
       let plain = stripHtmlTags(rawHtml)
       if (style === 'gb7714-2025') {
         plain = normalizeGbCitationText(plain)
+        const gbRuns: RenderedRun[] = []
+        const parts = plain.match(/\[[^\]]+\]\d+(?:[-–]\d+)?|\[[^\]]+\]|[^\[\]]+/g) ?? [plain]
+        for (const part of parts) {
+          const m = part.match(/^(\[[^\]]+\])(\d+(?:[-–]\d+)?)$/)
+          if (m) {
+            gbRuns.push({ text: m[1], superscript: true })
+            gbRuns.push({ text: m[2], superscript: true })
+          } else {
+            gbRuns.push({ text: part, superscript: true })
+          }
+        }
+        exportClusters[cl.clusterKey] = gbRuns
+      } else {
+        exportClusters[cl.clusterKey] = [{ text: plain, superscript: isSup }]
       }
-
-      exportClusters[cl.clusterKey] = [{ text: plain, superscript: isSup }]
 
       if (cl.validItems.length === 1) {
         pillLabelsByOcc[cl.validItems[0].occ_id] = plain

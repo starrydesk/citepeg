@@ -71,6 +71,7 @@ from backend.pdf_worker import (
     DEFAULT_PDF_PARSE_TIMEOUT_SEC,
     MAX_PDF_PARSE_TIMEOUT_SEC,
 )
+from backend.metadata_extractor import infer_reference_metadata
 from backend.query_expander import AsyncExpansionCoordinator
 from backend.retriever import FROZEN_COVERAGE_GATE_THRESHOLD, ProjectLocalRetriever
 from backend.schemas import (
@@ -134,6 +135,7 @@ def _serialize_pdf_doc(doc: ReferenceDocument | None) -> ReferencePdfSummaryOut 
 
 def _serialize_ref(ref: ProjectReference) -> ReferenceOut:
     raw_authors = json.loads(ref.authors_json or "[]")
+    raw_editors = json.loads(getattr(ref, "editors_json", None) or "[]")
     return ReferenceOut(
         pref_id=ref.pref_id,
         project_id=ref.project_id,
@@ -141,13 +143,16 @@ def _serialize_ref(ref: ProjectReference) -> ReferenceOut:
         ref_type=ref.ref_type,
         title=ref.title,
         authors=[AuthorItem(**a) for a in raw_authors],
+        editors=[AuthorItem(**e) for e in raw_editors],
         year=ref.year,
+        edition=getattr(ref, "edition", "") or "",
         container_title=ref.container_title,
         volume=ref.volume,
         issue=ref.issue,
         pages=ref.pages,
         publisher=ref.publisher,
         publisher_place=ref.publisher_place,
+        isbn=getattr(ref, "isbn", "") or "",
         doi=ref.doi,
         url=ref.url,
         language=ref.language,
@@ -540,7 +545,7 @@ def create_app(
 
     app = FastAPI(
         title="CitePeg Local Backend",
-        version="1.0.1",
+        version="1.1.0",
         docs_url=None,
         redoc_url=None,
         lifespan=_lifespan,
@@ -834,13 +839,16 @@ def create_app(
                 ref_type=body.ref_type,
                 title=body.title.strip(),
                 authors_json=json.dumps([a.model_dump() for a in body.authors], ensure_ascii=False),
+                editors_json=json.dumps([e.model_dump() for e in body.editors], ensure_ascii=False),
                 year=body.year,
+                edition=body.edition.strip(),
                 container_title=body.container_title.strip(),
                 volume=body.volume.strip(),
                 issue=body.issue.strip(),
                 pages=body.pages.strip(),
                 publisher=body.publisher.strip(),
                 publisher_place=body.publisher_place.strip(),
+                isbn=body.isbn.strip(),
                 doi=body.doi.strip(),
                 url=body.url.strip(),
                 language=body.language,
@@ -871,13 +879,16 @@ def create_app(
             ref.ref_type = body.ref_type
             ref.title = body.title.strip()
             ref.authors_json = json.dumps([a.model_dump() for a in body.authors], ensure_ascii=False)
+            ref.editors_json = json.dumps([e.model_dump() for e in body.editors], ensure_ascii=False)
             ref.year = body.year
+            ref.edition = body.edition.strip()
             ref.container_title = body.container_title.strip()
             ref.volume = body.volume.strip()
             ref.issue = body.issue.strip()
             ref.pages = body.pages.strip()
             ref.publisher = body.publisher.strip()
             ref.publisher_place = body.publisher_place.strip()
+            ref.isbn = body.isbn.strip()
             ref.doi = body.doi.strip()
             ref.url = body.url.strip()
             ref.language = body.language
@@ -1188,6 +1199,7 @@ def create_app(
         new_pref_id = _new_id("pref")
         clean_lang = "en-US" if language == "en-US" else "zh-CN"
         prelim_title = (title.strip() if title and title.strip() else Path(raw_filename).stem) or new_pref_id
+        prelim_meta = infer_reference_metadata(raw_filename, "")
         pre_now = time.time()
 
         with db.immediate_session() as session:
@@ -1195,10 +1207,15 @@ def create_app(
             pre_ref = ProjectReference(
                 pref_id=new_pref_id,
                 project_id=project_id,
-                ref_type="article-journal",
+                ref_type=prelim_meta.ref_type,
                 title=prelim_title,
                 authors_json="[]",
+                editors_json=json.dumps(prelim_meta.editors, ensure_ascii=False),
                 year=year,
+                edition=prelim_meta.edition,
+                publisher=prelim_meta.publisher,
+                publisher_place=prelim_meta.publisher_place,
+                isbn=prelim_meta.isbn,
                 language=clean_lang,
                 page_offset=page_offset,
                 created_at=pre_now,
@@ -1243,6 +1260,8 @@ def create_app(
         final_title = (title.strip() if title and title.strip() else parsed.inferred_title.strip()) or Path(
             raw_filename
         ).stem
+        sample_head_text = "\n".join(c.raw_text for c in parsed.chunks[:12])
+        inferred_meta = infer_reference_metadata(raw_filename, sample_head_text)
 
         # 第五步：短事务完成正式入库并递增 project_revision
         now = time.time()
@@ -1253,10 +1272,15 @@ def create_app(
                 ref = ProjectReference(
                     pref_id=new_pref_id,
                     project_id=project_id,
-                    ref_type="article-journal",
+                    ref_type=inferred_meta.ref_type,
                     title=final_title,
                     authors_json="[]",
+                    editors_json=json.dumps(inferred_meta.editors, ensure_ascii=False),
                     year=year,
+                    edition=inferred_meta.edition,
+                    publisher=inferred_meta.publisher,
+                    publisher_place=inferred_meta.publisher_place,
+                    isbn=inferred_meta.isbn,
                     language=clean_lang,
                     page_offset=page_offset,
                     created_at=now,
@@ -1266,6 +1290,17 @@ def create_app(
                 session.flush()
             else:
                 ref.title = final_title
+                ref.ref_type = inferred_meta.ref_type
+                if not getattr(ref, "edition", ""):
+                    ref.edition = inferred_meta.edition
+                if not ref.publisher:
+                    ref.publisher = inferred_meta.publisher
+                if not ref.publisher_place:
+                    ref.publisher_place = inferred_meta.publisher_place
+                if not getattr(ref, "isbn", ""):
+                    ref.isbn = inferred_meta.isbn
+                if (not getattr(ref, "editors_json", "[]") or ref.editors_json == "[]") and inferred_meta.editors:
+                    ref.editors_json = json.dumps(inferred_meta.editors, ensure_ascii=False)
                 ref.updated_at = now
                 if ref.pdf_document is not None:
                     session.delete(ref.pdf_document)
@@ -1770,10 +1805,41 @@ def create_app(
             sec_rows = session.scalars(
                 select(Section).where(Section.project_id == project_id).order_by(Section.sort_order.asc())
             ).all()
+            if body.section_ids is not None:
+                requested_sec_ids = set(body.section_ids)
+                sec_rows = [s for s in sec_rows if s.section_id in requested_sec_ids]
+                if not sec_rows:
+                    raise HTTPException(
+                        status_code=422,
+                        detail={
+                            "code": "NO_VALID_SECTIONS_SELECTED",
+                            "message": "指定的导出章节不存在或不属于当前项目。",
+                        },
+                    )
+            project_pref_ids = set(
+                session.scalars(
+                    select(ProjectReference.pref_id).where(ProjectReference.project_id == project_id)
+                ).all()
+            )
             snapshots = [
                 SectionSnapshot(section_id=s.section_id, title=s.title, content=s.content)
                 for s in sec_rows
             ]
+
+        # 严格按当前项目与所选章节正文实际引用的 pref_id 隔离参考文献，拦截无关/示例条目
+        cited_pref_ids: set[str] = set()
+        for snap in snapshots:
+            for m_cite in CITE_OCC_RE.finditer(snap.content):
+                p_id = m_cite.group(1)
+                if p_id in project_pref_ids:
+                    cited_pref_ids.add(p_id)
+
+        filtered_bibliography = [
+            entry
+            for entry in body.bibliography
+            if entry.pref_id is not None and entry.pref_id in cited_pref_ids
+        ]
+        filtered_out_count = len(body.bibliography) - len(filtered_bibliography)
 
         export_id = f"exp_r{project_rev}_{int(time.time() * 1000)}"
         project_export_dir = paths.exports_dir / project_id / export_id
@@ -1790,8 +1856,11 @@ def create_app(
             csl_style=body.csl_style,
             sections=snapshots,
             citation_clusters=body.citation_clusters,
-            bibliography=body.bibliography,
+            bibliography=filtered_bibliography,
         )
+        if filtered_out_count > 0:
+            report["summary"]["filtered_unreferenced_bib_count"] = filtered_out_count
+            report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
         return {
             "export_id": export_id,

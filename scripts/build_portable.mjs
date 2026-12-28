@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const FRONTEND_DIR = path.join(ROOT_DIR, 'frontend')
 const PYTHON_EXE = path.join(ROOT_DIR, '.venv', 'Scripts', 'python.exe')
-const APP_VERSION = 'v1.0.1'
+const APP_VERSION = 'v1.1.0'
 const PORTABLE_ZIP_NAME = `CitePeg-${APP_VERSION}-windows-x64-portable.zip`
 const SPEC_PATH = path.join(ROOT_DIR, 'CitePeg.spec')
 const DIST_ROOT = path.join(ROOT_DIR, 'dist')
@@ -108,7 +108,7 @@ function collectDirectoryStats(rootDir) {
 function main() {
   const buildStart = performance.now()
   console.log('======================================================================')
-  console.log('CitePeg · 引锚 v1.0.1 — 正式便携包（PyInstaller --onedir）构建')
+  console.log('CitePeg · 引锚 v1.1.0 — 正式便携包（PyInstaller --onedir）构建')
   console.log('======================================================================')
 
   if (!fs.existsSync(PYTHON_EXE)) {
@@ -223,7 +223,7 @@ function main() {
     generated_at: new Date().toISOString(),
   }
 
-  const metricsPath = path.join(DIST_ROOT, 'portable_v1_build_metrics.json')
+  const metricsPath = path.join(DIST_ROOT, 'portable_v110_build_metrics.json')
   fs.writeFileSync(metricsPath, JSON.stringify(metrics, null, 2), 'utf-8')
 
   console.log('\n----------------------------------------------------------------------')

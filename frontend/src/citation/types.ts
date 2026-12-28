@@ -30,13 +30,16 @@ export interface ProjectReferenceItem {
   ref_type: string
   title: string
   authors: ReferenceAuthor[]
+  editors?: ReferenceAuthor[]
   year?: number | null
+  edition?: string
   container_title?: string
   volume?: string
   issue?: string
   pages?: string
   publisher?: string
   publisher_place?: string
+  isbn?: string
   doi?: string
   url?: string
   language: 'zh-CN' | 'en-US' | string
