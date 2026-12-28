@@ -148,20 +148,24 @@ class InlineMathWidget extends WidgetType {
 
 class BlockMathWidget extends WidgetType {
   tex: string
-  constructor(tex: string) {
+  from: number
+  constructor(tex: string, from: number) {
     super()
     this.tex = tex
+    this.from = from
   }
   eq(other: BlockMathWidget) {
-    return other.tex === this.tex
+    return other.tex === this.tex && other.from === this.from
   }
   toDOM(view: EditorView) {
     const el = document.createElement('div')
     el.className = 'cm-math-block'
+    el.title = '点击展开 LaTeX 源码'
     renderKatexSafe(this.tex, el, true)
     el.addEventListener('mousedown', (e) => {
       e.preventDefault()
-      view.dispatch({ selection: { anchor: view.posAtDOM(el) } })
+      const anchor = Math.max(0, Math.min(this.from, view.state.doc.length))
+      view.dispatch({ selection: { anchor } })
       view.focus()
     })
     return el
@@ -183,16 +187,22 @@ function splitMarkdownRow(line: string): string[] {
 
 class TablePreviewWidget extends WidgetType {
   src: string
+  from: number
   meta: PillRenderMeta
 
-  constructor(src: string, meta: PillRenderMeta) {
+  constructor(src: string, from: number, meta: PillRenderMeta) {
     super()
     this.src = src
+    this.from = from
     this.meta = meta
   }
 
   eq(other: TablePreviewWidget) {
-    return other.src === this.src && other.meta.signature === this.meta.signature
+    return (
+      other.src === this.src &&
+      other.from === this.from &&
+      other.meta.signature === this.meta.signature
+    )
   }
 
   toDOM(view: EditorView) {
@@ -242,7 +252,8 @@ class TablePreviewWidget extends WidgetType {
 
     wrap.addEventListener('mousedown', (e) => {
       e.preventDefault()
-      view.dispatch({ selection: { anchor: view.posAtDOM(wrap) } })
+      const anchor = Math.max(0, Math.min(this.from, view.state.doc.length))
+      view.dispatch({ selection: { anchor } })
       view.focus()
     })
     return wrap
@@ -335,8 +346,8 @@ function buildDecorations(
     hiddenBlocks.push(b)
     const widget =
       b.kind === 'table'
-        ? new TablePreviewWidget(b.src, meta)
-        : new BlockMathWidget(b.src.replace(/^\s*\$\$/, '').replace(/\$\$\s*$/, '').trim())
+        ? new TablePreviewWidget(b.src, b.from, meta)
+        : new BlockMathWidget(b.src.replace(/^\s*\$\$/, '').replace(/\$\$\s*$/, '').trim(), b.from)
     all.push(Decoration.replace({ widget, block: true }).range(b.from, b.to))
   }
 

@@ -185,12 +185,37 @@
       </else>
     </choose>
   </macro>
-  <!-- 文献载体标识 -->
+  <!-- 文献载体标识：仅对纯在线/无卷期页网络首发或无出版页码信息的电子资源自动标 OL，避免带 DOI 的普通期刊误标 [J/OL] -->
   <macro name="entry-medium-id">
     <choose>
       <if variable="medium">
         <text variable="medium"/>
       </if>
+      <else-if type="post post-weblog webpage dataset software" match="any">
+        <text value="OL"/>
+      </else-if>
+      <else-if type="article-journal article-magazine" match="any">
+        <choose>
+          <if variable="volume issue page" match="none">
+            <choose>
+              <if variable="CSTR DOI URL" match="any">
+                <text value="OL"/>
+              </if>
+            </choose>
+          </if>
+        </choose>
+      </else-if>
+      <else-if type="book chapter paper-conference thesis standard report patent" match="any">
+        <choose>
+          <if variable="URL">
+            <choose>
+              <if variable="publisher page" match="none">
+                <text value="OL"/>
+              </if>
+            </choose>
+          </if>
+        </choose>
+      </else-if>
       <else-if variable="CSTR DOI URL" match="any">
         <text value="OL"/>
       </else-if>

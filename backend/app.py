@@ -303,7 +303,7 @@ def _seed_demo_content(session, project: Project, now: float) -> None:
         "| 方案名称 | 引用引擎位置 | 三线表兼容 |\n"
         "| --- | --- | --- |\n"
         "| 旧版后端渲染 | Python 进程 | 依赖样式条件格式 |\n"
-        "| CitePeg v1.0.0 | 前端 citeproc-js 黑盒 | 显式单元格边框 XML |\n\n"
+        "| CitePeg v1.1.0 | 前端 citeproc-js 黑盒 | 显式单元格边框 XML |\n\n"
         "检索融合得分可表示为行内公式 $S(d) = \\sum_i w_i / (k + r_i)$，其精确护栏门控定义如下：\n\n"
         "$$\n"
         "C_{\\max} = \\max_{d \\in D} \\mathrm{cov}_{\\mathrm{orig}}(d) \\ge 0.75\n"

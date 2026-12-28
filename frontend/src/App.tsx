@@ -42,6 +42,7 @@ export function App() {
   const [draftTitle, setDraftTitle] = useState<string>('')
   const [draftContent, setDraftContent] = useState<string>('')
   const [isDirty, setIsDirty] = useState<boolean>(false)
+  const [backendStatus, setBackendStatus] = useState<'loading' | 'connected' | 'error'>('loading')
   const [pendingLocators, setPendingLocators] = useState<Record<string, CitationLocatorItem>>({})
 
   // 右栏面板 Tab：支持 M2 本地检索、M3-B AI 写作（独立 Draft Buffer）与 M1 引用导出三模式切换
@@ -277,6 +278,7 @@ export function App() {
           const detail = await apiClient.getProject(idToOpen)
           applyOpenedProject(detail)
           searchControllerRef.current?.reset()
+          setBackendStatus('connected')
         } else {
           const created = await apiClient.createProject({
             title: '基于本地优先架构的学术论文写作研究',
@@ -287,12 +289,18 @@ export function App() {
           setProjects(updatedList)
           applyOpenedProject(created)
           searchControllerRef.current?.reset()
+          setBackendStatus('connected')
           setStatusMsg({ type: 'ok', text: '已初始化默认演示项目（含中英双语文献与三线表样例）' })
         }
       } catch (err) {
+        setBackendStatus('error')
+        const rawMsg = err instanceof Error ? err.message : '加载项目失败'
+        const friendlyMsg = /failed to fetch/i.test(rawMsg)
+          ? '无法连接本地后端服务（Failed to fetch）：请确认 CitePeg 后端仍在运行，或检查代理/VPN 是否拦截了 127.0.0.1。'
+          : rawMsg
         setStatusMsg({
           type: 'error',
-          text: err instanceof Error ? err.message : '加载项目失败',
+          text: friendlyMsg,
         })
       } finally {
         setBusy(false)
@@ -1500,8 +1508,24 @@ export function App() {
           >
             关于 / 开源许可
           </button>
-          <span className={`pp-dirty-indicator ${isDirty ? 'dirty' : 'clean'}`}>
-            {isDirty ? '● 未保存修改' : '✓ 已同步 SQLite'}
+          <span
+            className={`pp-dirty-indicator ${
+              backendStatus === 'error'
+                ? 'disconnected'
+                : backendStatus === 'loading'
+                  ? 'loading'
+                  : isDirty
+                    ? 'dirty'
+                    : 'clean'
+            }`}
+          >
+            {backendStatus === 'error'
+              ? '✕ 未连接后端 / 未同步'
+              : backendStatus === 'loading'
+                ? '… 正在连接 SQLite'
+                : isDirty
+                  ? '● 未保存修改'
+                  : '✓ 已同步 SQLite'}
           </span>
         </div>
       </header>
@@ -1886,7 +1910,9 @@ export function App() {
             {citationRenderOutput.bibliography.length === 0 ? (
               <p className="pp-muted">正文中尚未插入任何动态引用胶囊。</p>
             ) : (
-              <ol className="pp-bib-items">
+              <ol
+                className={`pp-bib-items ${project?.csl_style === 'apa-7th' ? 'apa' : 'gb'}`}
+              >
                 {citationRenderOutput.bibliography.map((item, idx) => (
                   <li key={item.pref_id ?? idx}>{item.text}</li>
                 ))}
@@ -2037,6 +2063,12 @@ export function App() {
                       ))}
                   </select>
                 </div>
+
+                {parsedPdfCount === 0 && (
+                  <div className="pp-zero-pdf-hint" role="note">
+                    当前项目尚无已解析 PDF：示例文献仅含书目元数据，请点击左侧「+ 导入 PDF」或为已有文献绑定原生文本 PDF 后再执行本地证据检索。
+                  </div>
+                )}
 
                 {/* 隐私提示与独立查询扩展开关（默认关闭，绝不静默外发搜索词） */}
                 <div className="pp-privacy-box">
