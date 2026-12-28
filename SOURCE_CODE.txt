@@ -1,0 +1,57 @@
+CitePeg · 引锚 (v1.0.0) — Corresponding Source Notice (GNU AGPL-3.0)
+=====================================================================
+
+This binary release of CitePeg · 引锚 is distributed under the GNU Affero
+General Public License, version 3.0 (GNU AGPL-3.0).
+
+In compliance with GNU AGPL-3.0 (including Sections 6 and 13), the Complete
+Corresponding Source for this version — including:
+  1. Complete CitePeg source code (backend, frontend, build & packaging scripts)
+  2. Exact dependency manifests and lock files (backend/requirements.txt,
+     backend/requirements.lock.txt, frontend/package.json,
+     frontend/package-lock.json)
+  3. Step-by-step build instructions (BUILDING.md)
+  4. Corresponding source archives for required bundled copyleft / native
+     components (including PyMuPDF 1.28.2, MuPDF 1.28.2, citeproc 2.5.0,
+     and certifi 2026.11.20)
+
+is published alongside this binary release at the SAME official locations, free
+of charge and without requiring a paid account:
+
+  - Primary (GitHub Releases):
+    https://github.com/starrydesk/citepeg/releases/tag/v1.0.0
+
+  - Mainland China Official Mirror (GitCode / AtomGit Releases):
+    https://gitcode.com/starrydesk/citepeg/releases
+
+  - Git Source Repositories (tag: v1.0.0):
+    https://github.com/starrydesk/citepeg
+    https://gitcode.com/starrydesk/citepeg
+
+---------------------------------------------------------------------
+Release Source Archive Files & Verification
+---------------------------------------------------------------------
+To respect platform per-file attachment limits (100 MB) and keep downloads
+reliable, the Corresponding Source is published as separate component archives
+attached to the same v1.0.0 release, together with SHA-256 checksums:
+
+  * CitePeg-v1.0.0-source.zip
+    CitePeg application source, lock files, CSL styles/locales, compliance
+    documents, and licenses/ directory
+  * pymupdf-1.28.2.tar.gz
+    PyMuPDF 1.28.2 Python bindings & test resources (official PyPI sdist)
+  * mupdf-1.28.2-source.tar.gz
+    MuPDF 1.28.2 upstream C/C++ complete source (official Artifex archive)
+  * citeproc-2.5.0-source.zip
+    citeproc-js (citeproc 2.5.0) complete source & LICENSE
+  * certifi-2026.11.20.tar.gz
+    certifi 2026.11.20 source (MPL-2.0, official PyPI sdist)
+  * CHECKSUMS.sha256.txt
+    SHA-256 checksums for the portable binary and all corresponding source files
+
+On Windows, verify any downloaded archive with:
+  certutil -hashfile <filename> SHA256
+
+For build prerequisites and exact reproduction commands, see BUILDING.md.
+If any mirror link becomes unavailable, please open an issue at:
+  https://github.com/starrydesk/citepeg/issues

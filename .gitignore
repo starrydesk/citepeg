@@ -1,0 +1,43 @@
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Frontend dependencies & build artifacts
+frontend/node_modules/
+frontend/dist/
+
+# PyInstaller & release artifacts
+build/
+dist/
+*.spec.bak
+
+# Local databases, WAL journals, backups & secrets
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+.env
+.env.*
+byok/
+backups/
+
+# Research / PoC scratch & non-repo assets
+poc/
+HOMEPAGE_CARD_SNIPPET.html
+fetch_sources.py
+check_mupdf.py
+finalize_release.py
+docs/ARCHITECTURE_V1.md
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.log

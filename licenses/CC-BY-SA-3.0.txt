@@ -1,0 +1,40 @@
+Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+=================================================================
+
+Legal Code URL:
+  https://creativecommons.org/licenses/by-sa/3.0/legalcode
+
+Summary Deed URL:
+  https://creativecommons.org/licenses/by-sa/3.0/
+
+Scope in CitePeg · 引锚 (v1.0.0)
+--------------------------------
+The following Citation Style Language (CSL) style definitions and locale XML
+files bundled with CitePeg · 引锚 are independent data files licensed under
+CC BY-SA 3.0 from the Citation Style Language (CSL) community project:
+
+1. frontend/src/citation/csl/gb7714-2025-numeric.csl
+   - Style: GB/T 7714—2025（顺序编码，双语）
+   - Author: Zeping Lee <zepinglee@gmail.com>
+   - License: CC BY-SA 3.0
+
+2. frontend/src/citation/csl/apa.csl
+   - Style: APA Style 7th edition
+   - Authors: Brenton M. Wiernik, Andrew Dunning
+   - Contributor: Jay Pfaffman
+   - License: CC BY-SA 3.0
+
+3. frontend/src/citation/locales/locales-en-US.xml
+   - Locale: en-US
+   - Translators: Andrew Dunning, Sebastian Karcher, Rintze M. Zelle,
+     Denis Meier, Brenton M. Wiernik
+   - License: CC BY-SA 3.0
+
+4. frontend/src/citation/locales/locales-zh-CN.xml
+   - Locale: zh-CN
+   - Translators: rongls, sati-bodhi, Heromyth, Zeping Lee, 韩小土, 韩敏义
+   - License: CC BY-SA 3.0
+
+Notice: If you modify and redistribute any of these CSL or locale files, you
+must provide appropriate attribution and share your adaptations under the same
+or a compatible license (CC BY-SA 3.0 or later compatible version).

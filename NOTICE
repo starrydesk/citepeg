@@ -1,0 +1,52 @@
+CitePeg · 引锚 (CitePeg)
+Copyright (C) 2026 starrydesk
+
+This software is licensed under the GNU Affero General Public License,
+version 3.0 (GNU AGPL-3.0). See the LICENSE file for the complete license text.
+
+Official repository: https://github.com/starrydesk/citepeg
+Official website:    https://starrydesk.github.io/citepeg/
+Mainland mirror:     https://gitcode.com/starrydesk/citepeg
+
+-------------------------------------------------------------------------------
+1. Scope of License & Attribution
+-------------------------------------------------------------------------------
+CitePeg · 引锚 incorporates third-party open-source software components and
+citation style / locale data files, including:
+
+  - PyMuPDF 1.28.2 / MuPDF 1.28.2 (GNU AGPL-3.0, Artifex Software, Inc.)
+  - citeproc-js (citeproc 2.5.0, Copyright (c) 2009-2019 Frank Bennett;
+    dual-licensed under CPAL-1.0-or-later OR GNU AGPL-3.0-or-later;
+    used and distributed by CitePeg under GNU AGPL-3.0)
+  - Citation Style Language (CSL) styles and locale files (CC BY-SA 3.0)
+  - Python 3.12.10 runtime and bundled libraries (PSF-2.0, Apache-2.0, MIT,
+    BSD-3-Clause, MPL-2.0, Public Domain)
+  - Frontend libraries (React, CodeMirror, KaTeX — MIT)
+
+Full attribution, exact version numbers, copyright statements, and license
+summaries are provided in THIRD_PARTY_NOTICES.md and the licenses/ directory.
+
+-------------------------------------------------------------------------------
+2. Corresponding Source (GNU AGPL-3.0)
+-------------------------------------------------------------------------------
+Complete Corresponding Source for this release — including CitePeg source code,
+dependency manifests/lock files, build instructions (BUILDING.md), and required
+third-party component sources — is published alongside the binary release on
+GitHub Releases and the official GitCode (AtomGit) mirror. See SOURCE_CODE.txt for exact
+download instructions and verification details.
+
+-------------------------------------------------------------------------------
+3. Trademarks & Project Identity
+-------------------------------------------------------------------------------
+The GNU AGPL-3.0 license grants rights to use, modify, and redistribute the
+source code and binaries, but does not grant permission to use the project
+names ("CitePeg", "引锚") or logos to imply official endorsement of modified
+versions. Please see TRADEMARKS.md for fair-use and renaming guidelines.
+
+-------------------------------------------------------------------------------
+4. Disclaimer
+-------------------------------------------------------------------------------
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
+details.

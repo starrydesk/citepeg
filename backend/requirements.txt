@@ -1,0 +1,14 @@
+# CitePeg · 引锚 v1.0.0 Backend Dependencies (PDF Parsing + Dual Page Provenance + Local Guarded RRF)
+# 安装命令（必须走清华源）：
+#   .\.venv\Scripts\pip.exe install -i https://pypi.tuna.tsinghua.edu.cn/simple -r backend/requirements.txt
+fastapi>=0.110,<1.0
+uvicorn>=0.29,<1.0
+sqlalchemy>=2.0,<2.1
+python-docx>=1.1,<2.0
+markdown-it-py>=3.0,<4.0
+httpx>=0.27,<1.0
+python-multipart>=0.0.9,<1.0
+
+# 架构锁定红线（严格锁定无 ONNX 强制依赖的最新 1.x 版本 pymupdf<2，统一 import pymupdf）：
+pymupdf==1.28.2
+jieba==0.42.1

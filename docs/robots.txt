@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://starrydesk.github.io/citepeg/sitemap.xml
