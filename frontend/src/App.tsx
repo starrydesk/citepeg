@@ -1450,7 +1450,7 @@ export function App() {
       <header className="pp-topbar">
         <div className="pp-brand">
           <span className="pp-logo">CitePeg · 引锚</span>
-          <span className="pp-badge-version">v1.1.0</span>
+          <span className="pp-badge-version">v1.1.1</span>
         </div>
 
         <div className="pp-project-bar">
@@ -3162,7 +3162,7 @@ export function App() {
               <div>
                 <h3 id="about-modal-title">关于 / 开源许可</h3>
                 <p className="pp-hint">
-                  <strong>CitePeg · 引锚</strong> · <code>v1.1.0</code>
+                  <strong>CitePeg · 引锚</strong> · <code>v1.1.1</code>
                 </p>
               </div>
               <button
@@ -3177,7 +3177,7 @@ export function App() {
             <div className="pp-about-body">
               <div className="pp-about-kv">
                 <span className="pp-about-label">软件名称</span>
-                <span>CitePeg · 引锚 · v1.1.0</span>
+                <span>CitePeg · 引锚 · v1.1.1</span>
               </div>
               <div className="pp-about-kv">
                 <span className="pp-about-label">版权与协议</span>

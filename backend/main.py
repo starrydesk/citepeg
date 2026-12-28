@@ -64,7 +64,7 @@ def _resolve_frontend_dist_dir() -> Path | None:
 
 
 def _build_arg_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="CitePeg v1.1.0 Local Backend")
+    parser = argparse.ArgumentParser(description="CitePeg v1.1.1 Local Backend")
     parser.add_argument(
         "--data-dir",
         default=None,

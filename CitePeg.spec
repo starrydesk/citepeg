@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
-CitePeg · 引锚 v1.1.0 — 正式单目录便携包配置（PyInstaller --onedir）
+CitePeg · 引锚 v1.1.1 — 正式单目录便携包配置（PyInstaller --onedir）
 严格遵循 ARCHITECTURE_V1.md 打包与体积红线铁律（总包严格 < 120 MB）：
 1. --onedir 单目录分发（CitePeg.exe + _internal），用户数据外置至 %LOCALAPPDATA%\\CitePeg；
 2. 入口 backend/main.py 保留 multiprocessing.freeze_support() 与 sys.stdout.reconfigure(encoding="utf-8")；

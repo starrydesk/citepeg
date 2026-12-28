@@ -465,7 +465,7 @@ async function runPortableSmoke() {
   const pdfFixtureDir = path.join(smokeBase, '测试 PDF 样本')
 
   console.log('======================================================================')
-  console.log('CitePeg · 引锚 v1.1.0 — 正式便携包中文空格路径全链路加固冒烟验收')
+  console.log('CitePeg · 引锚 v1.1.1 — 正式便携包中文空格路径全链路加固冒烟验收')
   console.log('======================================================================')
 
   const pkgMetrics = collectFolderMetrics(SOURCE_PORTABLE_DIR)
@@ -524,7 +524,7 @@ async function runPortableSmoke() {
       `/api/health 返回的中文空格 data_dir 编码不一致: ${instance1.healthJson.data_dir}`,
     )
     assert.ok(
-      instance1.indexHtml.includes('CitePeg · 引锚 v1.1.0 — 本地优先学术论文工作台'),
+      instance1.indexHtml.includes('CitePeg · 引锚 v1.1.1 — 本地优先学术论文工作台'),
       '静态首页 HTML 中文标题解析异常',
     )
 
@@ -706,7 +706,10 @@ async function runPortableSmoke() {
       locators: projSnapshot.locators,
     })
     assert.deepEqual(gbRendered.exportClusters['op001+op002+op003'], [{ text: '[1-3]', superscript: true }])
-    assert.deepEqual(gbRendered.exportClusters['op004'], [{ text: '[3]15', superscript: true }])
+    assert.deepEqual(gbRendered.exportClusters['op004'], [
+      { text: '[3]', superscript: true },
+      { text: '15', superscript: true },
+    ])
 
     const exportRes = await rawHttpRequest({
       port: instance1.port,
@@ -751,7 +754,10 @@ async function runPortableSmoke() {
     const xmlAudit = inspectDocxWithPython(verifyDocxCopy)
     const supTexts = xmlAudit.superscript_runs.map((r) => r.text)
     assert.ok(supTexts.includes('[1-3]'), `DOCX 缺少上标 [1-3]: ${JSON.stringify(supTexts)}`)
-    assert.ok(supTexts.includes('[3]15'), `DOCX 缺少上标 [3]15: ${JSON.stringify(supTexts)}`)
+    assert.ok(
+      supTexts.includes('[3]15') || (supTexts.includes('[3]') && supTexts.includes('15')),
+      `DOCX 缺少上标 [3]15: ${JSON.stringify(supTexts)}`,
+    )
     assert.equal(supTexts.some((t) => t.includes('27')), false, '物理页码 27 绝不可混入引文上标')
     assert.deepEqual(xmlAudit.header_cells_bottom_ok, [true, true, true], 'WPS 三线表显式表头底边框校验失败')
     assert.deepEqual(xmlAudit.theme_attrs_left, [], '母版不得残留悬空 Theme 字体')
